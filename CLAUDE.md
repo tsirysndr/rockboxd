@@ -23,7 +23,7 @@ When editing an existing table, re-align the whole table (not just the changed r
 Rockbox Daemon is a modern wrapper around the [Rockbox](https://www.rockbox.org) open-source audio player firmware. It adds Rust/Zig services on top of the C firmware to expose gRPC, GraphQL, HTTP, and MPD APIs, a Typesense-backed search engine, Chromecast/AirPlay/Snapcast/Squeezelite output sinks, and a desktop/web UI.
 
 The binary is called **`rockboxd`**. It is a single executable built by Zig that links:
-- The Rockbox C firmware (compiled by Make into `build-lib/libfirmware.a` and friends)
+- The Rockbox C firmware (compiled by Make into `build-lib/firmware/libfirmware.a` and friends)
 - Rust crates (compiled by Cargo into `target/release/librockbox_cli.a` and `librockbox_server.a`)
 - SDL2 for audio/event handling on the host platform
 
@@ -67,7 +67,7 @@ expo/              React Native / Expo mobile app (see `expo/CLAUDE.md` rules be
 ### Step 1 — C firmware (Make)
 ```sh
 cd build-lib
-make lib          # builds libfirmware.a, librockbox.a, codec libs
+make lib          # builds librockbox.a, firmware/libfirmware.a, lib/*.a, codec libs
 ```
 The `build-lib/` directory was pre-configured via Rockbox's `tools/configure` for the `sdlapp` target. Do **not** run `configure` again unless you know what you're doing — it regenerates the Makefile and overwrites any local edits.
 

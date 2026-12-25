@@ -876,24 +876,24 @@ impl PlaybackService for Playback {
         // client applies attack/release, cheap enough to leave running.
         const PERIOD: std::time::Duration = std::time::Duration::from_millis(50);
 
-        let output = async_stream::try_stream! {
-            let mut ticker = tokio::time::interval(PERIOD);
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                ticker.tick().await;
-                // A plain read of the four words the audio path publishes. It
-                // touches no firmware state, so unlike the mutating handlers
-                // it needs no `fw_bus::run_on_broker` hop.
-                let levels = rb::sound::pcm::levels();
-                yield Levels {
-                    left: levels.left,
-                    right: levels.right,
-                    low_left: levels.low_left,
-                    low_right: levels.low_right,
-                    bands: levels.bands.to_vec(),
-                };
-            }
-        };
+        // A mapped interval rather than a `try_stream!` loop: the stream ends
+        // only when the client drops it, and a never-ending `loop` inside the
+        // macro types the block as `!`, which async-stream rejects.
+        let mut ticker = tokio::time::interval(PERIOD);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let output = tokio_stream::wrappers::IntervalStream::new(ticker).map(|_| {
+            // A plain read of the four words the audio path publishes. It
+            // touches no firmware state, so unlike the mutating handlers
+            // it needs no `fw_bus::run_on_broker` hop.
+            let levels = rb::sound::pcm::levels();
+            Ok(Levels {
+                left: levels.left,
+                right: levels.right,
+                low_left: levels.low_left,
+                low_right: levels.low_right,
+                bands: levels.bands.to_vec(),
+            })
+        });
 
         Ok(tonic::Response::new(
             Box::pin(output) as Self::StreamLevelsStream
