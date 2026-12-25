@@ -43,9 +43,8 @@
 #define CONFIG_KEYPAD ANDROID_PAD
 
 #define CONFIG_RTC      RTC_HOSTED
-#define CONFIG_STORAGE  STORAGE_HOSTFS
+#define CONFIG_STORAGE  STORAGE(0, HOSTFS)
 #define HAVE_STORAGE_FLUSH
-#define BOOTDIR "/.rockbox"
 
 /* Codec/plugin buffer sizes (codecs are in .text; values kept for sizing). */
 #define CODEC_SIZE          0x100000

@@ -71,8 +71,13 @@ struct boot_data_t
 #if !defined(BOOTLOADER)
 /* put_boot_data_here places it in the startup code. The section attribute
  * only tells the compiler it is not small data, for targets that reach
- * small data relative to $gp (MIPS -G). */
+ * small data relative to $gp (MIPS -G). Hosted builds have no such startup
+ * code, and clang rejects a bare ELF section name on Mach-O, so skip it. */
+#if (CONFIG_PLATFORM & PLATFORM_HOSTED)
+extern struct boot_data_t boot_data;
+#else
 extern struct boot_data_t boot_data __attribute__((section(".bootdata")));
+#endif
 extern bool boot_data_valid;
 
 void verify_boot_data(void) INIT_ATTR;
