@@ -6,20 +6,31 @@ import CI.Build as Build
 import CI.Graph as G
 import Data.Array as A
 import Data.Int as Int
-import Data.Maybe (fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String as S
 import Native.Container as C
 import Native.Directory as D
-import Native.Types (Container)
+import Native.Types (Container, Directory(..))
+
+newest :: Array String -> String
+newest versions = fromMaybe "" (A.last (A.sortBy (\a b -> compare (numeric a) (numeric b)) versions))
+  where
+  numeric = map (fromMaybe 0 <<< Int.fromString) <<< S.split (S.Pattern ".")
+
+-- Hosted runners ship several side-by-side NDKs (about 3 GB each); the build
+-- uses one, so copy only the newest into the container.
+ndk :: String -> Effect Directory
+ndk sdk = do
+  versions <- D.entries (LocalDirectory (sdk <> "/ndk"))
+  G.ensure (not (A.null versions)) "Supply an Android SDK with a side-by-side Linux NDK"
+  let path = "ndk/" <> newest versions
+  pure (AddDirectory EmptyDirectory path (Subdirectory (LocalDirectory sdk) path) { exclude: Nothing })
 
 prepare :: Container -> Effect Container
 prepare ctr = do
   versions <- D.entries (C.directory "/opt/android-sdk/ndk" ctr)
   G.ensure (not (A.null versions)) "Supply an Android SDK with a side-by-side Linux NDK"
-  let
-    numeric = map (fromMaybe 0 <<< Int.fromString) <<< S.split (S.Pattern ".")
-    version = fromMaybe "" (A.last (A.sortBy (\a b -> compare (numeric a) (numeric b)) versions))
-    path = "/opt/android-sdk/ndk/" <> version
+  let path = "/opt/android-sdk/ndk/" <> newest versions
   pure $ ctr # C.withEnvVariable "ANDROID_HOME" "/opt/android-sdk"
     # C.withEnvVariable "ANDROID_SDK_ROOT" "/opt/android-sdk"
     # C.withEnvVariable "ANDROID_NDK_HOME" path # C.withEnvVariable "ANDROID_NDK_ROOT" path

@@ -1,5 +1,6 @@
 module Main (publishImage, containerCheck, nixBuild, nixPackage, nixConsume, linuxCheck, linuxRelease, linuxArmhfRelease, build, embed, desktop, goTest, ffi, nif, androidCheck, androidApk, androidRelease, androidFfi, ruby, packagePython, npm, format, webTest, image, githubAssets, gemfury, flakehub, cachix, check, python) where
 
+import CI.Android as Android
 import CI.Nix as Nix
 import Native.Engine as Engine
 import Native.Types (Directory(..))
@@ -133,7 +134,8 @@ nif args = Engine.runJob do
 
 androidCheck :: { source :: String, platform :: String, output :: String, androidSdk :: String } -> Effect Unit
 androidCheck args = Engine.runJob do
-  result <- Runner.run (AndroidCheck) unit { source: LocalDirectory args.source, platform: args.platform } Runner.defaults Nothing (Just (AddDirectory EmptyDirectory "ndk" (Subdirectory (LocalDirectory args.androidSdk) "ndk") { exclude: Nothing }))
+  ndk <- Android.ndk args.androidSdk
+  result <- Runner.run (AndroidCheck) unit { source: LocalDirectory args.source, platform: args.platform } Runner.defaults Nothing (Just ndk)
   Engine.exportDirectory args.output result
 
 androidApk :: { source :: String, platform :: String, output :: String, androidSdk :: String, features :: String, architectures :: String } -> Effect Unit
@@ -148,7 +150,8 @@ androidRelease args = Engine.runJob do
 
 androidFfi :: { source :: String, platform :: String, output :: String, androidSdk :: String, abi :: String } -> Effect Unit
 androidFfi args = Engine.runJob do
-  result <- Runner.run (AndroidFfi) unit { source: LocalDirectory args.source, platform: args.platform } (Runner.defaults { abi = args.abi }) Nothing (Just (AddDirectory EmptyDirectory "ndk" (Subdirectory (LocalDirectory args.androidSdk) "ndk") { exclude: Nothing }))
+  ndk <- Android.ndk args.androidSdk
+  result <- Runner.run (AndroidFfi) unit { source: LocalDirectory args.source, platform: args.platform } (Runner.defaults { abi = args.abi }) Nothing (Just ndk)
   Engine.exportDirectory args.output result
 
 ruby :: { source :: String, platform :: String, output :: String, version :: String, artifacts :: String } -> Effect Unit

@@ -32,6 +32,16 @@ node parent step = unsafePerformEffect do
 resources :: Ref.Ref { containers :: Array String, images :: Array String, temporary :: Array String }
 resources = unsafePerformEffect (Ref.new { containers: [], images: [], temporary: [] })
 
+-- Host directory trees are immutable job inputs: copy each one to the host
+-- scratch area once, however many steps read it. Keyed structurally, so
+-- container-backed directories (no key) are never shared.
+materialized :: Ref.Ref (Object.Object String)
+materialized = unsafePerformEffect (Ref.new Object.empty)
+
+-- A checkpointed container is never executed again, so commit it at most once.
+commits :: Ref.Ref (Object.Object String)
+commits = unsafePerformEffect (Ref.new Object.empty)
+
 temporary :: Effect String
 temporary = do
   path <- String.trim <$> S.captureIn "." [ "mktemp", "-d" ]
@@ -46,6 +56,8 @@ cleanup = do
   traverse_ (\id -> best [ "docker", "image", "rm", "-f", id ]) (A.reverse owned.images)
   traverse_ (\path -> best [ "rm", "-rf", "--", path ]) owned.temporary
   Ref.write { containers: [], images: [], temporary: [] } resources
+  Ref.write Object.empty materialized
+  Ref.write Object.empty commits
 
 runJob :: Effect Unit -> Effect Unit
 runJob job = do
@@ -76,6 +88,8 @@ copyTree source destination opts = do
   let tar = if S.isMac host then "gtar" else "tar"
   S.run ([ tar, "-C", source, "--anchored" ] <> A.concatMap (\p -> [ "--exclude=./" <> p ] <> (if String.take 3 p == "**/" then [ "--exclude=./" <> String.drop 3 p ] else [])) (fromMaybe [] opts.exclude) <> [ "-cf", archive, "." ])
   S.run [ "tar", "-C", destination, "-xf", archive ]
+  -- The archive is a full second copy of the tree; keep only the extraction.
+  S.run [ "rm", "-f", "--", archive ]
 
 materializeFile :: File -> Effect String
 materializeFile = case _ of
@@ -93,8 +107,37 @@ materializeFile = case _ of
     S.run [ "docker", "cp", running.id <> ":" <> join running.cwd path, destination ]
     pure destination
 
+directoryKey :: Directory -> Maybe String
+directoryKey = case _ of
+  LocalDirectory path -> Just ("local(" <> path <> ")")
+  EmptyDirectory -> Just "empty"
+  ContainerDirectory _ _ -> Nothing
+  Subdirectory base path -> (\b -> "sub(" <> b <> "," <> path <> ")") <$> directoryKey base
+  AddDirectory base path source opts -> (\b s -> "add(" <> b <> "," <> path <> "," <> s <> "," <> String.joinWith "|" (fromMaybe [] opts.exclude) <> ")") <$> directoryKey base <*> directoryKey source
+  AddFile base path file -> (\b f -> "file(" <> b <> "," <> path <> "," <> f <> ")") <$> directoryKey base <*> fileKey file
+  NewFile base path content -> (\b -> "new(" <> b <> "," <> path <> "," <> content <> ")") <$> directoryKey base
+
+fileKey :: File -> Maybe String
+fileKey = case _ of
+  LocalFile path -> Just ("local(" <> path <> ")")
+  Download url -> Just ("download(" <> url <> ")")
+  DirectoryFile directory path -> (\d -> "in(" <> d <> "," <> path <> ")") <$> directoryKey directory
+  ContainerFile _ _ -> Nothing
+
 materializeDirectory :: Directory -> Effect String
-materializeDirectory = case _ of
+materializeDirectory directory = case directoryKey directory of
+  Nothing -> materializeDirectoryOnce directory
+  Just key -> do
+    cache <- Ref.read materialized
+    case Object.lookup key cache of
+      Just path -> pure path
+      Nothing -> do
+        path <- materializeDirectoryOnce directory
+        Ref.modify_ (Object.insert key path) materialized
+        pure path
+
+materializeDirectoryOnce :: Directory -> Effect String
+materializeDirectoryOnce = case _ of
   LocalDirectory path -> S.absolute path
   EmptyDirectory -> temporary
   Subdirectory directory path -> join <$> materializeDirectory directory <*> pure path
@@ -203,8 +246,7 @@ start previous mounts steps = do
   base <- case previous of
     Nothing -> pure { image: source.image, platform: source.platform, cwd: "/", env: [], removed: [], output: "", errors: "", code: 0 }
     Just running -> do
-      image <- String.trim <$> S.captureIn "." [ "docker", "commit", running.id ]
-      Ref.modify_ (\old -> old { images = old.images <> [ image ] }) resources
+      image <- commitImage running
       pure { image, platform: running.platform, cwd: running.cwd, env: running.env, removed: running.removed, output: running.output, errors: running.errors, code: running.code }
   when (base.image == "") (throw "Container requires an image")
   id <- String.trim <$> S.captureIn "." ([ "docker", "create", "--platform", base.platform, "--entrypoint", "/bin/sleep" ]
@@ -213,6 +255,26 @@ start previous mounts steps = do
   Ref.modify_ (\old -> old { containers = old.containers <> [ id ] }) resources
   S.run [ "docker", "start", id ]
   pure { id, platform: base.platform, cwd: base.cwd, env: base.env, removed: base.removed, mounts, output: base.output, errors: base.errors, code: base.code }
+
+commitImage :: Running -> Effect String
+commitImage running = do
+  cache <- Ref.read commits
+  case Object.lookup running.id cache of
+    Just image -> pure image
+    Nothing -> do
+      image <- String.trim <$> S.captureIn "." [ "docker", "commit", running.id ]
+      Ref.modify_ (\old -> old { images = old.images <> [ image ] }) resources
+      Ref.modify_ (Object.insert running.id image) commits
+      pure image
+
+-- List paths under a container directory in place, relative to it. Copying
+-- the directory out would duplicate every build output it holds.
+containerPaths :: Container -> String -> (String -> Array String) -> Effect (Array String)
+containerPaths recipe path arguments = do
+  running <- realize recipe
+  let root = join running.cwd path
+  output <- checked running ([ "find", root ] <> arguments root)
+  pure (A.mapMaybe (String.stripPrefix (String.Pattern (root <> "/"))) (A.filter (_ /= "") (String.split (String.Pattern "\n") (String.trim output))))
 
 volumeName :: String -> String
 volumeName name = "fluentci-" <> CU.fromCharArray (map (\c -> if A.elem c [ '/', ':', ' ' ] then '-' else c) (CU.toCharArray name))
@@ -258,8 +320,12 @@ execute running = case _ of
     pure running
   CopyDirectory path directory opts -> do
     source <- materializeDirectory directory
-    filtered <- temporary
-    copyTree source filtered opts
+    -- docker cp preserves modes and symlinks itself; only filter through a
+    -- second copy when there is something to exclude.
+    filtered <- if A.null (fromMaybe [] opts.exclude) then pure source else do
+      scratch <- temporary
+      copyTree source scratch opts
+      pure scratch
     let destination = join running.cwd path
     _ <- checked running [ "mkdir", "-p", destination ]
     S.run [ "docker", "cp", filtered <> "/.", running.id <> ":" <> destination ]
@@ -304,10 +370,15 @@ globRegex pattern = "^" <> go (CU.toCharArray pattern) <> "$"
 
 glob :: String -> Directory -> Effect (Array String)
 glob pattern directory = liftEffect do
-  root <- materializeDirectory directory
-  paths <- S.files root
   expression <- either (throw <<< show) pure (Regex.regex (globRegex pattern) noFlags)
-  pure (A.filter (Regex.test expression) (map (String.drop (String.length root + 1)) paths))
+  paths <- case directory of
+    -- find's -path keeps the listing to candidates: its '*' spans '/', so
+    -- '**/' becomes '*' (zero or more segments) and the regex still decides.
+    ContainerDirectory recipe path -> containerPaths recipe path (\root -> [ "-type", "f", "-path", root <> "/" <> String.replaceAll (String.Pattern "**/") (String.Replacement "*") pattern ])
+    _ -> do
+      root <- materializeDirectory directory
+      map (String.drop (String.length root + 1)) <$> S.files root
+  pure (A.filter (Regex.test expression) paths)
 
 -- The OCI archive keeps both architectures and runtime metadata. The generated
 -- Dockerfile only assembles already-built files; build logic stays in PureScript.

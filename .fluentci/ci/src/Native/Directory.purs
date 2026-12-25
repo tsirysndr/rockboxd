@@ -28,24 +28,34 @@ withFile path added base = AddFile base path added
 withNewFile :: String -> String -> Directory -> Directory
 withNewFile path content base = NewFile base path content
 entries :: Directory -> Effect (Array String)
-entries dir = liftEffect do
-  root <- E.materializeDirectory dir
-  text <- S.captureIn "." [ "find", root, "-mindepth", "1", "-maxdepth", "1" ]
-  pure (map S.basename (A.filter (_ /= "") (String.split (String.Pattern "\n") (String.trim text))))
+entries dir = liftEffect case dir of
+  ContainerDirectory recipe path -> E.containerPaths recipe path (const [ "-mindepth", "1", "-maxdepth", "1" ])
+  _ -> do
+    root <- E.materializeDirectory dir
+    text <- S.captureIn "." [ "find", root, "-mindepth", "1", "-maxdepth", "1" ]
+    pure (map S.basename (A.filter (_ /= "") (String.split (String.Pattern "\n") (String.trim text))))
 exists :: String -> Directory -> Effect Boolean
 exists path = existsWith path defaultExistsOpts
 existsWith :: String -> { expectedType :: Maybe ExistsType } -> Directory -> Effect Boolean
-existsWith path opts dir = liftEffect do
-  root <- E.materializeDirectory dir
-  result <- S.taskResult (Files.exists "exists" path root)
-  case result.file_result >>= J.toBoolean of
-    Nothing -> throw "Native file existence query returned no boolean"
-    Just false -> pure false
-    Just true -> case opts.expectedType of
-      Nothing -> pure true
-      Just ExistsTypeRegularType -> do
-        metadata <- S.taskResult (Files.stat "stat" path root)
-        pure ((metadata.file_result >>= J.toObject >>= Object.lookup "kind" >>= J.toString) == Just "file")
+existsWith path opts dir = liftEffect case dir of
+  ContainerDirectory recipe base -> do
+    running <- E.realize recipe
+    let flag = case opts.expectedType of
+          Nothing -> "-e"
+          Just ExistsTypeRegularType -> "-f"
+    result <- E.dockerExec running [ "test", flag, E.join (E.join running.cwd base) path ]
+    pure (result.code == 0)
+  _ -> do
+    root <- E.materializeDirectory dir
+    result <- S.taskResult (Files.exists "exists" path root)
+    case result.file_result >>= J.toBoolean of
+      Nothing -> throw "Native file existence query returned no boolean"
+      Just false -> pure false
+      Just true -> case opts.expectedType of
+        Nothing -> pure true
+        Just ExistsTypeRegularType -> do
+          metadata <- S.taskResult (Files.stat "stat" path root)
+          pure ((metadata.file_result >>= J.toObject >>= Object.lookup "kind" >>= J.toString) == Just "file")
 
 glob :: String -> Directory -> Effect (Array String)
 glob = E.glob
