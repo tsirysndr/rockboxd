@@ -29,6 +29,7 @@
 #include "lcd.h"
 #include "language.h" /* is_lang_rtl() */
 #include "iap-usb.h"
+#include "rbpaths.h"
 
 #ifdef HAVE_DIRCACHE
 #include "dircache.h"
@@ -76,7 +77,7 @@
 #include "iap.h"
 #endif
 
-#if (CONFIG_STORAGE & STORAGE_MMC)
+#if CONFIG_STORAGE_HAS(MMC)
 #include "ata_mmc.h"
 #endif
 #include "tree.h"
@@ -441,6 +442,10 @@ static bool clean_shutdown(enum shutdown_type sd_type,
             audio_close_recording();
 #endif
 
+#ifdef IPOD_ACCESSORY_PROTOCOL
+            /* the settings saved above are only written by system_flush() */
+            iap_prepare_shutdown(true);
+#endif
             system_flush();
 #ifdef HAVE_EEPROM_SETTINGS
             if (firmware_settings.initialized)
@@ -451,9 +456,17 @@ static bool clean_shutdown(enum shutdown_type sd_type,
             }
 #endif
         }
-#if defined(HAVE_DIRCACHE) && defined(HAVE_DISK_STORAGE)
+#ifdef HAVE_DISK_STORAGE
         else
+        {
+#ifdef IPOD_ACCESSORY_PROTOCOL
+            /* the settings saved above may still be written */
+            iap_prepare_shutdown(false);
+#endif
+#ifdef HAVE_DIRCACHE
             dircache_disable();
+#endif
+        }
 #endif
 
         if(global_settings.talk_menu)
@@ -709,6 +722,11 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
         case SYS_CAR_ADAPTER_RESUME:
             unpause_action(true);
             return SYS_CAR_ADAPTER_RESUME;
+#endif
+#ifdef IPOD_ACCESSORY_PROTOCOL
+        case SYS_IAP_LOAD_PLAYLIST:
+            iap_load_playlist_ui();
+            return SYS_IAP_LOAD_PLAYLIST;
 #endif
 #ifdef HAVE_HOTSWAP_STORAGE_AS_MAIN
         case SYS_FS_CHANGED:

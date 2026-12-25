@@ -61,10 +61,10 @@
 #include "storage.h"
 #include "fs_defines.h"
 #include "eeprom_24cxx.h"
-#if (CONFIG_STORAGE & STORAGE_MMC) || (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(MMC) || CONFIG_STORAGE_HAS(SD)
 #include "sdmmc.h"
 #endif
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
 #include "ata.h"
 #endif
 #endif /* CONFIG_PLATFORM & PLATFORM_NATIVE */
@@ -115,6 +115,11 @@
 
 #ifdef HAVE_USBSTACK
 #include "usb_core.h"
+#if defined(IPOD_NANO4G) && defined(HAVE_USB_CHARGER_DETECTION)
+#include "pmu-target.h"
+#include "usb_drv.h"
+#include "usb-s5l8702.h"
+#endif
 #ifdef USB_ENABLE_AUDIO
 #include "../usbstack/usb_audio.h"
 #endif
@@ -144,6 +149,13 @@
 
 #if defined(HIBY_LINUX) && !defined(SIMULATOR)
 #include <sys/sysinfo.h>
+#endif
+
+#if defined(EROS_QN)
+#include "power-erosqnative.h"
+#include "lcd-erosqnative.h"
+#include "eros_qn_codec.h"
+#include "x1000/gpio.h"
 #endif
 
 #define SCREEN_MAX_CHARS (LCD_WIDTH / SYSFONT_WIDTH)
@@ -1195,6 +1207,62 @@ static bool view_battery(void)
                 lcd_putsf(0, 6, "Discharge power: %d.%01d mW", x / 10, x % 10);
                 x = (avr_hid_hdq_read_short(HDQ_REG_SAE) * 292) / 2;
                 lcd_putsf(0, 7, "Available energy: %d.%01d mWh", x / 10, x % 10);
+#elif defined(IPOD_NANO4G) && defined(HAVE_USBSTACK) && \
+      defined(HAVE_USB_CHARGER_DETECTION)
+                unsigned int input = power_input_status();
+                unsigned char status, sysctrl, ilim[2];
+                int host_ma = usb_core_host_current();
+                int charger_ma = usb_drv_charger_current();
+                bool pmu_ok;
+
+                pmu_ok = pmu_read_multiple(D1759_REG_STATUSB, 1, &status) == 0 &&
+                         pmu_read_multiple(D1759_REG_SYSCTRL, 1, &sysctrl) == 0 &&
+                         pmu_read_multiple(D1759_REG_ILIM, 2, ilim) == 0;
+
+                /* Apple's charge state: disabled while ILIM bits 7:2 are
+                 * clear, input suspended by SYSCTRL bit 3, charging while
+                 * STATUSB bits 2:1 are set and charged once they clear */
+                lcd_puts(0, 3, "Charge state:");
+                lcd_putsf(0, 4, "  %s",
+                          !pmu_ok ? "unknown (PMU read error)" :
+                          input == POWER_INPUT_NONE ? "Not charging: no input" :
+                          !(ilim[0] >> 2) ? "Not charging: disabled" :
+                          (sysctrl & 8) ? "Not charging: suspended" :
+                          (status & 6) ? "Charging" :
+                          "Charged, still connected");
+
+                if (input & POWER_INPUT_MAIN_CHARGER)
+                    lcd_puts(0, 5, "Source: FireWire");
+                else if (!(input & POWER_INPUT_USB_CHARGER))
+                    lcd_puts(0, 5, "Source: none");
+                else if (host_ma >= 0)
+                    lcd_putsf(0, 5, "Source: USB host (%d mA)", host_ma);
+                else if (charger_ma > 0)
+                    lcd_putsf(0, 5, "Source: USB charger (%d mA)", charger_ma);
+                else
+                    lcd_puts(0, 5, "Source: USB, no host yet");
+
+                if (pmu_ok)
+                {
+                    /* ILIM bits 1:0 */
+                    static const short ilim_ma[4] = { 100, -1, 500, 1000 };
+                    lcd_putsf(0, 6, "Input limit: %d mA", ilim_ma[ilim[0] & 3]);
+                }
+                else
+                    lcd_puts(0, 6, "Input limit: ?");
+                lcd_putsf(0, 7, "USB budget: %d mA", usb_charging_maxcurrent());
+                if (pmu_ok)
+                    lcd_putsf(0, 8, "PMU 05:%02x 0a:%02x 33:%02x 34:%02x",
+                              status, sysctrl, ilim[0], ilim[1]);
+
+                if (usb_s5l_charger_lines(&x, &y))
+                    lcd_putsf(0, 9, "Data lines: %d->%d (3=charger)", x, y);
+                else
+                    lcd_puts(0, 9, "Data lines: not sampled");
+
+                /* Not calibrated; probably the charge current */
+                lcd_putsf(0, 10, "Sense 5:%u 14:%u (raw)",
+                          pmu_read_adc_mux(5), pmu_read_adc_mux(14));
 #else
                 lcd_putsf(0, 3, "Charger: %s",
                          charger_inserted() ? "present" : "absent");
@@ -1272,11 +1340,11 @@ static bool view_battery(void)
 #endif /* (CONFIG_BATTERY_MEASURE != 0)  */
 
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE)
-#if (CONFIG_STORAGE & STORAGE_MMC) || (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(MMC) || CONFIG_STORAGE_HAS(SD)
 
-#if (CONFIG_STORAGE & STORAGE_MMC)
+#if CONFIG_STORAGE_HAS(MMC)
 #define CARDTYPE "MMC"
-#elif (CONFIG_STORAGE & STORAGE_SD)
+#elif CONFIG_STORAGE_HAS(SD)
 #define CARDTYPE "microSD"
 #endif
 
@@ -1292,7 +1360,7 @@ static int disk_callback(int btn, struct gui_synclist *lists)
     static const unsigned char i_vmax[] = { 1, 5, 10, 25, 35, 45, 80, 200 };
     static const unsigned char * const kbit_units[] = { "kBit/s", "MBit/s", "GBit/s" };
     static const unsigned char * const nsec_units[] = { "ns", "µs", "ms" };
-#if (CONFIG_STORAGE & STORAGE_MMC)
+#if CONFIG_STORAGE_HAS(MMC)
     static const char * const mmc_spec_vers[] = { "1.0-1.2", "1.4", "2.0-2.2",
         "3.1-3.31", "4.0" };
 #endif
@@ -1324,38 +1392,38 @@ static int disk_callback(int btn, struct gui_synclist *lists)
                     (int) card_extract_bits(card->cid, 59, 4));
             simplelist_addline(
                     "Prod: %d/%d",
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
                     (int) card_extract_bits(card->cid, 11, 4),
                     (int) card_extract_bits(card->cid, 19, 8) + 2000
-#elif (CONFIG_STORAGE & STORAGE_MMC)
+#elif CONFIG_STORAGE_HAS(MMC)
                     (int) card_extract_bits(card->cid, 15, 4),
                     (int) card_extract_bits(card->cid, 11, 4) + 1997
 #endif
                     );
             simplelist_addline(
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
                     "Ser#: 0x%08lx",
                     card_extract_bits(card->cid, 55, 32)
-#elif (CONFIG_STORAGE & STORAGE_MMC)
+#elif CONFIG_STORAGE_HAS(MMC)
                     "Ser#: 0x%04lx",
                     card_extract_bits(card->cid, 47, 16)
 #endif
                     );
 
             simplelist_addline("M=%02x, "
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
                     "O=%c%c",
                     (int) card_extract_bits(card->cid, 127, 8),
                     (int) card_extract_bits(card->cid, 119, 8),
                     (int) card_extract_bits(card->cid, 111, 8)
-#elif (CONFIG_STORAGE & STORAGE_MMC)
+#elif CONFIG_STORAGE_HAS(MMC)
                     "O=%04x",
                     (int) card_extract_bits(card->cid, 127, 8),
                     (int) card_extract_bits(card->cid, 119, 16)
 #endif
                     );
 
-#if (CONFIG_STORAGE & STORAGE_MMC)
+#if CONFIG_STORAGE_HAS(MMC)
             int temp = card_extract_bits(card->csd, 125, 4);
             simplelist_addline(
                      "MMC v%s", temp < 5 ?
@@ -1375,7 +1443,7 @@ static int disk_callback(int btn, struct gui_synclist *lists)
                     "Nsac: %d clk", card->nsac);
             simplelist_addline(
                     "R2W: *%d", 1 << card->r2w_factor);
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
             int csd_structure = card_extract_bits(card->csd, 127, 2);
             const char *ver;
             switch(csd_structure) {
@@ -1405,7 +1473,7 @@ static int disk_callback(int btn, struct gui_synclist *lists)
                     i_vmin[card_extract_bits(card->csd, 55, 3)],
                     i_vmax[card_extract_bits(card->csd, 52, 3)]);
             }
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
             /*
              * Most drivers don't read SCR so an all zero value means
              * the driver didn't populate it. Valid SCRs will have at
@@ -1428,7 +1496,7 @@ static int disk_callback(int btn, struct gui_synclist *lists)
         {
             simplelist_setline("Not Found!");
         }
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
         else /* card->initialized < 0 */
         {
             simplelist_addline("Init Error! (%d)", card->initialized);
@@ -1442,7 +1510,7 @@ static int disk_callback(int btn, struct gui_synclist *lists)
     }
     return btn;
 }
-#elif  (CONFIG_STORAGE & STORAGE_ATA)
+#elif  CONFIG_STORAGE_HAS(ATA)
 static int disk_callback(int btn, struct gui_synclist *lists)
 {
     static const char atanums[] = { " 0 1 2 3 4 5 6" };
@@ -1452,7 +1520,9 @@ static int disk_callback(int btn, struct gui_synclist *lists)
     char buf[128];
     unsigned short* identify_info = ata_get_identify();
     bool timing_info_present = false;
-    (void)btn;
+
+    if (btn != ACTION_REDRAW)
+        return btn;
 
     simplelist_reset_lines();
 
@@ -1843,14 +1913,21 @@ static bool dbg_ata_smart(void)
 #else /* No SD, MMC or ATA */
 static int disk_callback(int btn, struct gui_synclist *lists)
 {
-    (void)lists;
     struct storage_info info;
+
+    if (btn != ACTION_REDRAW)
+        return btn;
+
+    simplelist_reset_lines();
+
+    (void)lists;
+
     storage_get_info(0,&info);
     simplelist_addline("Vendor: %s", info.vendor);
     simplelist_addline("Model: %s", info.product);
     simplelist_addline("Firmware: %s", info.revision);
     simplelist_addline(
-            "Size: %lu MB", (unsigned long)(info.num_sectors*(info.sector_size/512)/2048));
+            "Size: %lu MB", (unsigned long)(info.num_sectors*info.sector_size/1024/1024));
     sector_t free;
     volume_size( IF_MV(0,) NULL, &free );
     simplelist_addline(
@@ -1861,7 +1938,7 @@ static int disk_callback(int btn, struct gui_synclist *lists)
 }
 #endif
 
-#if  (CONFIG_STORAGE & STORAGE_ATA)
+#if  CONFIG_STORAGE_HAS(ATA)
 static bool dbg_identify_info(void)
 {
     int fd = creat("/identify_info.bin", 0666);
@@ -1888,7 +1965,7 @@ static bool dbg_disk_info(void)
 {
     struct simplelist_info info;
     simplelist_info_init(&info, "Disk Info", 1, NULL);
-#if (CONFIG_STORAGE & STORAGE_MMC) || (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(MMC) || CONFIG_STORAGE_HAS(SD)
     char title[16];
     int card = 0;
     info.callback_data = (void*)&card;
@@ -1976,10 +2053,8 @@ static int database_callback(int btn, struct gui_synclist *lists)
 
     simplelist_reset_lines();
 
-    simplelist_addline("Initialized: %s",
-             stat->initialized ? "Yes" : "No");
-    simplelist_addline("DB %s: %s", "Ready",
-             stat->ready ? "Yes" : "No");
+    simplelist_addline("ready state: %d",
+             stat->ready_state);
     simplelist_addline("DB Path: %s", stat->db_path);
     simplelist_addline("RAM Cache: %s",
              stat->ramcache ? "Yes" : "No");
@@ -2036,11 +2111,15 @@ static bool dbg_tagcache_info(void)
     /* info.timeout = TIMEOUT_NOBLOCK; */
     info.timeout = 1;
     tagcache_screensync_enable(true);
-    return simplelist_show_list(&info);
+    /* SELECT and USB leave the list without ACTION_STD_CANCEL; left on,
+     * screensync makes the next scan wait for this screen forever. */
+    bool ret = simplelist_show_list(&info);
+    tagcache_screensync_enable(false);
+    return ret;
 }
 #endif
 
-#if defined CPU_COLDFIRE
+#if defined(CPU_COLDFIRE) && !defined(RBVP) /* RBVP has no flash at 0 */
 static bool dbg_save_roms(void)
 {
     int fd;
@@ -2089,7 +2168,7 @@ static bool dbg_save_roms(void)
 
     return false;
 }
-#elif defined(CPU_PP) && !(CONFIG_STORAGE & STORAGE_SD)
+#elif defined(CPU_PP) && !CONFIG_STORAGE_HAS(SD)
 static bool dbg_save_roms(void)
 {
     int fd = creat("/internal_rom_000000-0FFFFF.bin", 0666);
@@ -2254,6 +2333,25 @@ static int radio_callback(int btn, struct gui_synclist *lists)
         simplelist_addline("chipid: 0x%lx", nfo.chipid);
     }
 #endif /* STFM1000 */
+#if (CONFIG_TUNER & LV24230LP)
+    IF_TUNER_TYPE(LV24230LP)
+    {
+        struct lv24230_dbg_info nfo;
+        lv24230_dbg_info(&nfo);
+        simplelist_setline("LV24230 regs:");
+        for (int i = 0; i < LV24230_NUM_REGS; i += 4)
+        {
+            char line[40];
+            int pos = 0;
+            for (int j = i; j < i + 4 && j < LV24230_NUM_REGS; j++)
+            {
+                pos += snprintf(line + pos, sizeof(line) - pos, " %02X:%02X",
+                                nfo.addr[j], nfo.regs[j] & 0xff);
+            }
+            simplelist_addline("%s", line);
+        }
+    }
+#endif /* LV24230LP */
 #if (CONFIG_TUNER & TEA5760)
     IF_TUNER_TYPE(TEA5760)
     {
@@ -2630,6 +2728,31 @@ static bool dbg_isp1583(void)
 }
 #endif
 
+#if defined(CREATIVE_ZVx) && !defined(SIMULATOR)
+extern int pic_dbg_num_items(void);
+extern const char* pic_dbg_item(int selected_item, void *data,
+                                char *buffer, size_t buffer_len);
+
+static int pic_action_callback(int action, struct gui_synclist *lists)
+{
+    (void)lists;
+    if (action == ACTION_NONE)
+        action = ACTION_REDRAW;
+    return action;
+}
+
+static bool dbg_pic(void)
+{
+    struct simplelist_info pic;
+    pic.scroll_all = true;
+    simplelist_info_init(&pic, "PIC", pic_dbg_num_items(), NULL);
+    pic.timeout = HZ/100;
+    pic.get_name = pic_dbg_item;
+    pic.action_callback = pic_action_callback;
+    return simplelist_show_list(&pic);
+}
+#endif
+
 #if defined(HAVE_BOOTDATA) && !defined(SIMULATOR)
 static bool dbg_boot_data(void)
 {
@@ -2687,6 +2810,24 @@ static bool dbg_device_data(void)
 
 #if defined(EROS_QN)
     simplelist_addline("Hardware Revision: %d", (int)device_data.hw_rev);
+#ifndef SIMULATOR /* hardware probes do not exist in the simulator */
+    simplelist_addline("DAC type: %s", es9018k2m_present_flag ? "ES9018K2M" : "PCM5102A");
+    simplelist_addline("PMU Type: %s",
+                       (eros_qn_pmu_type == EROS_QN_PMU_AXP192 ? "AXP192" :
+                       (eros_qn_pmu_type == EROS_QN_PMU_AXP2101 ? "AXP2101" : "unknown!")));
+    simplelist_addline("LCD autodetected: %s", eros_qn_lcd_autodetected ? "yes" : "no");
+    simplelist_addline("LCD ID: %06" PRIx32, eros_qn_lcd_id);
+    simplelist_addline("LCD ID4: %06" PRIx32, eros_qn_lcd_id4);
+
+    /* Print state of input gpios */
+    for (int i = 0; i < 4; ++i)
+    {
+        simplelist_addline("GPIO_%c: %08lx", "ABCD"[i], (REG_GPIO_PIN(i) &
+                                                         REG_GPIO_PAT1(i) &
+                                                         REG_GPIO_MSK(i) &
+                                                         ~REG_GPIO_INT(i)));
+    }
+#endif /* !SIMULATOR */
 #endif
     simplelist_addline("Struct Ver: %d", (int)device_data.version);
 
@@ -2859,7 +3000,7 @@ static bool view_ram_info(void)
 
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE) && defined(CONFIG_NAND) \
     && (CONFIG_NAND == NAND_RK27XX) \
-    && !(CONFIG_STORAGE & STORAGE_NAND)
+    && !CONFIG_STORAGE_HAS(NAND)
 #include "ftl-probe-rk27xx.h"
 
 /* The target does not know its NAND's FTL scheme yet: show what the
@@ -2912,7 +3053,7 @@ static bool dbg_ftl_scheme(void)
 
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE) && defined(CONFIG_NAND) \
     && (CONFIG_NAND == NAND_RK27XX) \
-    && (CONFIG_STORAGE & STORAGE_NAND)
+    && CONFIG_STORAGE_HAS(NAND)
 #include "ftl-target.h"
 #endif
 
@@ -2928,21 +3069,29 @@ static bool dbg_nand_sys_usb(void)
 }
 #endif
 
+static bool dbg_shutdown(void)
+{
+    #if CONFIG_CHARGING && !defined(HAVE_POWEROFF_WHILE_CHARGING)
+    if (charger_inserted())
+        charging_splash();
+    else
+    #endif
+        sys_poweroff();
+    return false;
+}
+
 /****** The menu *********/
 static const struct {
     unsigned char *desc; /* string or ID */
     bool (*function) (void); /* return true if USB was connected */
 } menuitems[] = {
-#if defined(CPU_COLDFIRE) || \
-    (defined(CPU_PP) && !(CONFIG_STORAGE & STORAGE_SD)) || \
+#if (defined(CPU_COLDFIRE) && !defined(RBVP)) || \
+    (defined(CPU_PP) && !CONFIG_STORAGE_HAS(SD)) || \
     CONFIG_CPU == IMX31L || defined(CPU_TCC780X) || CONFIG_CPU == AS3525v2 || \
     CONFIG_CPU == AS3525 || CONFIG_CPU == RK27XX
         { "Dump ROM contents", dbg_save_roms },
 #endif
-#if defined(CPU_COLDFIRE) || defined(CPU_PP) \
-    || CONFIG_CPU == S3C2440 || CONFIG_CPU == IMX31L || CONFIG_CPU == AS3525 \
-    || CONFIG_CPU == DM320 || defined(CPU_S5L87XX) || CONFIG_CPU == AS3525v2 \
-    || CONFIG_CPU == RK27XX || CONFIG_CPU == JZ4760B
+#ifdef HAVE_DBG_PORTS
         { "View I/O ports", dbg_ports },
 #endif
 #if (CONFIG_RTC == RTC_PCF50605) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
@@ -2982,7 +3131,7 @@ static const struct {
 #endif
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE) && defined(CONFIG_NAND) \
     && (CONFIG_NAND == NAND_RK27XX) \
-    && !(CONFIG_STORAGE & STORAGE_NAND)
+    && !CONFIG_STORAGE_HAS(NAND)
         { "View FTL scheme", dbg_ftl_scheme },
 #endif
 #ifdef FTL_SYS_ON_USB
@@ -2993,7 +3142,7 @@ static const struct {
 #endif
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE)
         { "View disk info", dbg_disk_info },
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
         { "Dump ATA identify info", dbg_identify_info},
 #ifdef HAVE_ATA_SMART
         { "View/Dump S.M.A.R.T. data", dbg_ata_smart},
@@ -3024,6 +3173,9 @@ static const struct {
 #endif
 #if CONFIG_USBOTG == USBOTG_ISP1583
         { "View ISP1583 info", dbg_isp1583 },
+#endif
+#if defined(CREATIVE_ZVx) && !defined(SIMULATOR)
+        { "View PIC info", dbg_pic },
 #endif
 #ifdef ROCKBOX_HAS_LOGF
         {"Show Log File", logfdisplay },
@@ -3061,6 +3213,7 @@ static const struct {
         {"View SysCfg", dbg_syscfg },
         {"Dump bootflash to file", dbg_bootflash_dump },
 #endif
+        {"Shutdown", dbg_shutdown },
 };
 
 static int menu_action_callback(int btn, struct gui_synclist *lists)
@@ -3080,6 +3233,7 @@ static int menu_action_callback(int btn, struct gui_synclist *lists)
         MENUITEM_STRINGLIST(menu_items, "Debug", NULL, ID2P(LANG_ADD_TO_FAVES));
         if (do_menu(&menu_items, NULL, NULL, false) == 0)
             shortcuts_add(SHORTCUT_DEBUGITEM, menuitems[selection].desc);
+
         return ACTION_STD_CANCEL;
     }
     return btn;

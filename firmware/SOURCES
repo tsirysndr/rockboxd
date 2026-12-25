@@ -306,7 +306,7 @@ common/loader_strerror.c
 #ifdef RKW_FORMAT
 common/crc32-rkw.c
 #endif
-#if (CONFIG_PLATFORM & PLATFORM_NATIVE)
+#if (CONFIG_PLATFORM & PLATFORM_NATIVE) || defined(HOSTED_USES_STORAGEAPI)
 common/dir.c
 common/disk_cache.c
 common/fat.c
@@ -321,7 +321,7 @@ common/dircache.c
 common/pathfuncs.c
 common/fdprintf.c
 common/linked_list.c
-#if (!(CONFIG_PLATFORM & PLATFORM_HOSTED))
+#if (!(CONFIG_PLATFORM & PLATFORM_HOSTED)) || defined(HOSTED_USES_STORAGEAPI)
 common/rb_namespace.c
 #endif
 common/rectangle.c
@@ -426,9 +426,6 @@ drivers/led.c
 drivers/button.c
 drivers/button_queue.c
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE)
-#ifdef HAVE_DAC3550A
-drivers/audio/dac3550a.c
-#endif
 #ifdef HAVE_SERIAL
 drivers/serial.c
 #endif
@@ -440,26 +437,26 @@ drivers/touchscreen.c
 
 /* Storage */
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE)
-#if (CONFIG_STORAGE & STORAGE_NAND) && (CONFIG_NAND == NAND_TCC)
+#if CONFIG_STORAGE_HAS(NAND) && (CONFIG_NAND == NAND_TCC)
 target/arm/ata-nand-telechips.c
 #endif
-#if (CONFIG_STORAGE & STORAGE_NAND) && (CONFIG_NAND == NAND_SAMSUNG)
+#if CONFIG_STORAGE_HAS(NAND) && (CONFIG_NAND == NAND_SAMSUNG)
 target/arm/s5l8700/ata-nand-s5l8700.c
 #endif
-#if (CONFIG_STORAGE & STORAGE_NAND) && (CONFIG_NAND == NAND_RK27XX)
+#if CONFIG_STORAGE_HAS(NAND) && (CONFIG_NAND == NAND_RK27XX)
 target/arm/rk27xx/ata-nand-rk27xx.c
 #endif
-#if (CONFIG_STORAGE & STORAGE_ATA) && !defined(IPOD_6G)
+#if CONFIG_STORAGE_HAS(ATA) && !defined(IPOD_6G)
 drivers/ata.c
 #endif
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
 drivers/sd.c
 #endif
-#if (CONFIG_STORAGE & STORAGE_RAMDISK)
+#if CONFIG_STORAGE_HAS(RAMDISK)
 drivers/ramdisk.c
 #endif
 storage.c
-#if (CONFIG_STORAGE & STORAGE_MMC) || (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(MMC) || CONFIG_STORAGE_HAS(SD)
 sdmmc.c
 #endif
 #endif /* PLATFORM_NATIVE */
@@ -478,7 +475,7 @@ eeprom_settings.c
 drivers/rtc/rtc_pcf50606.c
 #elif (CONFIG_RTC == RTC_PCF50605)
 drivers/rtc/rtc_pcf50605.c
-#elif (CONFIG_RTC == RTC_E8564)
+#elif (CONFIG_RTC == RTC_E8564) && !defined(CREATIVE_ZVx)
 drivers/rtc/rtc_e8564.c
 #elif (CONFIG_RTC == RTC_DS1339_DS3231)
 drivers/rtc/rtc_ds1339_ds3231.c
@@ -498,6 +495,8 @@ drivers/rtc/rtc_jz4740.c
 drivers/rtc/rtc_jz4760.c
 #elif (CONFIG_RTC == RTC_X1000) || (CONFIG_RTC == RTC_X1600)
 drivers/rtc/rtc_ingenic.c
+#elif (CONFIG_RTC == RTC_ATJ213X)
+target/mips/atj213x/rtc-atj213x.c
 #elif (CONFIG_RTC == RTC_S35390A)
 drivers/rtc/rtc_s35390a.c
 #elif (CONFIG_RTC == RTC_S35380A)
@@ -534,6 +533,9 @@ drivers/tuner/ipod_remote_tuner.c
 #if (CONFIG_TUNER & RDA5802)
 drivers/tuner/rda5802.c
 #endif /* (CONFIG_TUNER & RDA5802) */
+#if (CONFIG_TUNER & LV24230LP)
+drivers/tuner/lv24230.c
+#endif /* (CONFIG_TUNER & LV24230LP) */
 #if (CONFIG_TUNER & STFM1000)
 drivers/tuner/stfm1000.c
 #endif /* (CONFIG_TUNER & STFM1000) */
@@ -611,10 +613,10 @@ drivers/audio/tlv320.c
 drivers/audio/ak4537.c
 #elif defined(HAVE_AK4376)
 drivers/audio/ak4376.c
-#elif defined(HAVE_UDA1341)
-drivers/audio/uda1341.c
 #elif defined(HAVE_CS42L55)
 drivers/audio/cs42l55.c
+#elif defined(HAVE_CS42L58)
+drivers/audio/cs42l58.c
 #elif defined (HAVE_RK27XX_CODEC)
 drivers/audio/rk27xx_codec.c
 #elif defined(HAVE_AIC3X)
@@ -670,7 +672,10 @@ drivers/libertas/if_spi.c
 #endif /* !defined(BOOTLOADER) */
 
 /* CPU Specific - By class then particular chip if applicable */
-#if defined(CPU_COLDFIRE)
+#if defined(CPU_COLDFIRE) && CONFIG_CPU == RBVP_CPU
+/* RBVP has its own startup and system code, in target/coldfire/rbvp */
+
+#elif defined(CPU_COLDFIRE)
 
 target/coldfire/crt0.S
 target/coldfire/kernel-coldfire.c
@@ -683,7 +688,7 @@ target/coldfire/debug-coldfire.c
 #if CONFIG_I2C == I2C_COLDFIRE
 target/coldfire/i2c-coldfire.c
 #endif /* CONFIG_I2C == I2C_COLDFIRE */
-#if CONFIG_STORAGE & STORAGE_ATA
+#if CONFIG_STORAGE_HAS(ATA)
 target/coldfire/ata-as-coldfire.S
 #endif
 
@@ -695,7 +700,7 @@ target/arm/bits-armv4.S
 #  if CONFIG_CPU == IMX233 || CONFIG_CPU == DM320 \
    || CONFIG_CPU == AS3525 || CONFIG_CPU == AS3525v2 \
    || CONFIG_CPU == S3C2440 || CONFIG_CPU == TCC7801 \
-   || defined(CPU_S5L87XX)
+   || defined(CPU_S5L87XX) || CONFIG_CPU == RBVP_CPU
 target/arm/mmu-arm.S
 #  endif
 # elif ARM_ARCH == 6
@@ -712,7 +717,7 @@ target/arm/system-arm-micro.c
 target/arm/vectors-arm-micro.S
 #endif
 
-#if CONFIG_STORAGE & STORAGE_ATA
+#if CONFIG_STORAGE_HAS(ATA)
 # ifdef CPU_PP502x
 target/arm/pp/ata-pp5020.c
 # endif
@@ -757,10 +762,10 @@ target/arm/imx233/clkctrl-imx233.c
 target/arm/imx233/system-imx233.c
 target/arm/imx233/timrot-imx233.c
 target/arm/imx233/kernel-imx233.c
-# if (CONFIG_STORAGE & (STORAGE_SD | STORAGE_MMC))
+# if (CONFIG_STORAGE_HAS(SD) || CONFIG_STORAGE_HAS(MMC))
 target/arm/imx233/sdmmc-imx233.c
 # endif
-# if (CONFIG_STORAGE & (STORAGE_ATA))
+# if CONFIG_STORAGE_HAS(ATA)
 target/arm/imx233/ata-imx233.c
 # endif
 target/arm/imx233/partitions-imx233.c
@@ -869,7 +874,7 @@ target/arm/pp/i2s-pp.c
 target/arm/pp/kernel-pp.c
 target/arm/pp/timer-pp.c
 target/arm/pp/mi4-loader.c
-# if CONFIG_STORAGE & STORAGE_SD
+# if CONFIG_STORAGE_HAS(SD)
 target/arm/pp/ata-sd-pp.c
 # endif
 # if !defined(HAVE_AS3514) && !defined(HAVE_AK4537)
@@ -919,20 +924,28 @@ target/arm/s5l8702/crt0.S
 target/arm/imx233/crt0.S
 #elif CONFIG_CPU==RK27XX
 target/arm/rk27xx/crt0.S
+#elif CONFIG_CPU==RBVP_CPU
+target/arm/rbvp/crt0.S
 #elif defined(CPU_ARM_CLASSIC)
 target/arm/crt0.S
 #endif /* defined(CPU_*) */
 
 #elif defined(CPU_MIPS) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
+#if CONFIG_CPU != ATJ213X /* ATJ213X has its own exception handling in crt0.S */
 target/mips/exception-mips.S
-target/mips/mmu-mips.c
 target/mips/system-mips.c
+#endif
+target/mips/mmu-mips.c
 #if CONFIG_CPU==JZ4732 || CONFIG_CPU==JZ4760B
 target/mips/ingenic_jz47xx/crt0.S
 #elif CONFIG_CPU==X1000
 target/mips/ingenic_x1000/crt0.S
+#elif CONFIG_CPU==RBVP_CPU
+target/mips/rbvp/crt0.S
 #elif CONFIG_CPU==X1600
 target/mips/ingenic_x1600/crt0.S
+#elif CONFIG_CPU==ATJ213X
+target/mips/atj213x/crt0.S
 #endif
 
 #else
@@ -980,6 +993,8 @@ target/arm/rk27xx/ihifi2/lcd-ihifi800.c
 #elif CONFIG_LCD == LCD_IPOD6GNANO3G4G
 target/arm/s5l8702/lcd-s5l8702.c
 target/arm/s5l8702/lcd-asm-s5l8702.S
+#elif CONFIG_LCD == LCD_HX8347D
+target/mips/atj213x/iriver-e150/lcd-e150.c
 #endif
 
 /* USB Stack */
@@ -1020,14 +1035,16 @@ drivers/m66591.c
 target/arm/usb-drv-arc.c
 #elif CONFIG_USBOTG == USBOTG_AS3525
 target/arm/as3525/usb-drv-as3525.c
-#elif CONFIG_USBOTG == USBOTG_S3C6400X
-target/arm/usb-s3c6400x.c
 #elif CONFIG_USBOTG == USBOTG_DESIGNWARE
 drivers/usb-designware.c
 #elif CONFIG_USBOTG == USBOTG_ISP1583
 drivers/isp1583.c
 #elif CONFIG_USBOTG == USBOTG_RK27XX
 target/arm/rk27xx/usb-drv-rk27xx.c
+#elif CONFIG_USBOTG == USBOTG_ATJ213X
+#if !defined(BOOTLOADER) || defined(HAVE_BOOTLOADER_USB_MODE)
+target/mips/atj213x/usb-drv-atj213x.c
+#endif
 #endif
 #else /* !defined(HAVE_USBSTACK) */
 #if CONFIG_USBOTG == USBOTG_ISP1362
@@ -1075,11 +1092,7 @@ target/arm/ipod/adc-ipod-pcf.c
 target/arm/s3c2440/adc-s3c2440.c
 
 #elif CONFIG_I2C == I2C_S5L8700
-# ifdef IPOD_NANO2G
 target/arm/s5l8700/ipodnano2g/adc-nano2g.c
-# else
-target/arm/s5l8700/adc-s5l8700.c
-# endif
 
 #endif /* CONFIG_I2C */
 
@@ -1356,6 +1369,36 @@ target/arm/tms320dm320/mrobe-500/power-mr500.c
 target/arm/tms320dm320/mrobe-500/usb-mr500.c
 #endif
 #endif /* MROBE_500 */
+
+#ifdef CREATIVE_ZVx
+drivers/lcd-memframe.c
+target/arm/tms320dm320/creative-zvm/adc-creativezvm.c
+target/arm/tms320dm320/creative-zvm/ata-creativezvm.c
+#ifdef HAVE_BACKLIGHT
+target/arm/tms320dm320/creative-zvm/backlight-creativezvm.c
+#endif
+#ifdef HAVE_HARDWARE_CLICK
+target/arm/tms320dm320/creative-zvm/piezo-creativezvm.c
+#endif
+target/arm/tms320dm320/creative-zvm/dma-creativezvm.c
+target/arm/tms320dm320/creative-zvm/lcd-creativezvm.c
+#ifndef BOOTLOADER
+target/arm/tms320dm320/creative-zvm/pcm-creativezvm.c
+#endif
+target/arm/tms320dm320/creative-zvm/pic-creativezvm.c
+target/arm/tms320dm320/creative-zvm/power-creativezvm.c
+target/arm/tms320dm320/creative-zvm/powermgmt-creativezvm.c
+#if CONFIG_RTC
+target/arm/tms320dm320/creative-zvm/rtc-creativezvm.c
+#endif
+target/arm/tms320dm320/creative-zvm/usb-creativezvm.c
+#if CONFIG_TUNER
+target/arm/tms320dm320/creative-zvm/fmradio-i2c-creativezvm.c
+#endif
+#if (INPUT_SRC_CAPS != 0)
+target/arm/tms320dm320/creative-zvm/audio-creativezvm.c
+#endif
+#endif /* CREATIVE_ZVx */
 
 #if defined(CREATIVE_ZEN) || defined(CREATIVE_ZENXFI) || defined(CREATIVE_ZENMOZAIC) \
     || defined(CREATIVE_ZENV) || defined(CREATIVE_ZENXFISTYLE)
@@ -1687,6 +1730,7 @@ target/arm/s5l8702/ipodnano4g/adc-nano4g.c
 target/arm/s5l8702/ipodnano4g/powermgmt-nano4g.c
 target/arm/s5l8702/ipodnano4g/power-nano4g.c
 target/arm/s5l8702/ipodnano4g/nand-nano4g.c
+target/arm/s5l8702/ipodnano4g/ftl-nano4g.c
 #if (CONFIG_RTC == RTC_NANO4G)
 target/arm/s5l8702/ipodnano4g/rtc-nano4g.c
 #endif
@@ -1696,6 +1740,21 @@ target/arm/s5l8702/ipodnano4g/serial-nano4g.c
 #ifndef BOOTLOADER
 target/arm/s5l8702/ipodnano4g/audio-nano4g.c
 target/arm/s5l8702/ipodnano4g/cscodec-nano4g.c
+#endif
+#if defined(HAVE_HW_VIDEO_DECODER) && !defined(BOOTLOADER)
+target/arm/s5l8702/ipodnano4g/vpu-nano4g.c
+#if (HAVE_HW_VIDEO_DECODER & VIDEO_H264)
+target/arm/s5l8702/ipodnano4g/h264-nano4g.c
+#endif
+#if (HAVE_HW_VIDEO_DECODER & VIDEO_MPEG4)
+target/arm/s5l8702/ipodnano4g/mpeg4-nano4g.c
+#endif
+#endif
+#ifdef HAVE_HW_VIDEO_DISPLAY
+target/arm/s5l8702/ipodnano4g/clcd-nano4g.c
+#endif
+#ifdef HAVE_HW_SCALER2D
+target/arm/s5l8702/ipodnano4g/scaler2d-nano4g.c
 #endif
 #endif /* IPOD_NANO4G */
 
@@ -1711,7 +1770,7 @@ target/arm/s5l8702/ipod6g/adc-6g.c
 target/arm/s5l8702/ipod6g/powermgmt-6g.c
 target/arm/s5l8702/ipod6g/power-6g.c
 target/arm/s5l8702/ipod6g/storage_ata-6g.c
-#if defined(HAVE_HW_H264) && !defined(BOOTLOADER)
+#if defined(HAVE_HW_VIDEO_DECODER) && !defined(BOOTLOADER)
 target/arm/s5l8702/ipod6g/vpu-6g.c
 target/arm/s5l8702/ipod6g/vpu-h264-6g.c
 #endif
@@ -1736,7 +1795,7 @@ target/arm/rk27xx/backlight-rk27xx.c
 target/arm/rk27xx/adc-rk27xx.c
 target/arm/rk27xx/sd-rk27xx.c
 #if CONFIG_NAND == NAND_RK27XX
-#if (CONFIG_STORAGE & STORAGE_NAND)
+#if CONFIG_STORAGE_HAS(NAND)
 target/arm/rk27xx/flash-rk27xx.c
 target/arm/rk27xx/nand-rk27xx.c
 target/arm/rk27xx/ftl-rk27xx.c
@@ -1760,6 +1819,44 @@ target/arm/rk27xx/timer-rk27xx.c
 target/arm/rk27xx/rolo_restart.S
 target/arm/rk27xx/pcm-rk27xx.c
 target/arm/rk27xx/debug-rk27xx.c
+#endif
+#endif
+
+#if CONFIG_CPU == ATJ213X
+target/mips/atj213x/system-atj213x.c
+target/mips/atj213x/kernel-atj213x.c
+target/mips/atj213x/timer-rb-api.c
+target/mips/atj213x/intc-atj213x.c
+target/mips/atj213x/tmr-atj213x.c
+target/mips/atj213x/lradc-atj213x.c
+target/mips/atj213x/gpio-atj213x.c
+target/mips/atj213x/lcm-atj213x.c
+target/mips/atj213x/backlight-atj213x.c
+target/mips/atj213x/wdt-atj213x.c
+target/mips/atj213x/dma-atj213x.c
+#if CONFIG_STORAGE_HAS(SD)
+target/mips/atj213x/sd-drv-atj213x.c
+#endif
+#if CONFIG_STORAGE_HAS(NAND) && (CONFIG_NAND == NAND_ATJ213X)
+target/mips/atj213x/nand-atj213x.c
+target/mips/atj213x/ftl-atj213x.c
+target/mips/atj213x/ata-nand-atj213x.c
+#endif
+target/mips/atj213x/powermgmt-atj213x.c
+target/mips/atj213x/power-atj213x.c
+target/mips/atj213x/pmu-atj213x.c
+target/mips/atj213x/pcm-atj213x.c
+target/mips/atj213x/cmu-atj213x.c
+target/mips/atj213x/usb-atj213x.c
+target/mips/atj213x/debug-atj213x.c
+#if INPUT_SRC_CAPS != 0
+target/mips/atj213x/audio-atj213x.c
+#endif
+#if defined (HAVE_ATJ213X_CODEC)
+drivers/audio/atj213x-codec.c
+#endif
+#if CONFIG_I2C == I2C_ATJ213X
+target/mips/atj213x/i2c-atj213x.c
 #endif
 #endif
 
@@ -1820,6 +1917,33 @@ target/mips/ingenic_jz47xx/pcm-jz4760.c
 drivers/nand_id.c
 #endif /* CONFIG_CPU == JZ4760B */
 
+#if CONFIG_CPU == RBVP_CPU
+drivers/rbvp/system-rbvp.c
+drivers/rbvp/audiohw-rbvp.c
+drivers/rbvp/button-rbvp.c
+drivers/rbvp/lcd-rbvp.c
+drivers/rbvp/pcm-rbvp.c
+drivers/rbvp/storage-rbvp.c
+drivers/rbvp/rtc-rbvp.c
+#ifdef HAVE_BACKLIGHT
+drivers/rbvp/backlight-rbvp.c
+#endif
+#if CONFIG_TUNER
+drivers/rbvp/tuner-rbvp.c
+#endif
+#ifdef HAVE_USBSTACK
+drivers/rbvp/usb-rbvp.c
+#endif
+#ifdef CPU_MIPS
+target/mips/rbvp/system-mips-rbvp.c
+#elif defined(CPU_ARM)
+target/arm/rbvp/system-arm-rbvp.c
+#elif defined(CPU_COLDFIRE)
+target/coldfire/rbvp/crt0.S
+target/coldfire/rbvp/system-coldfire-rbvp.c
+#endif
+#endif /* CONFIG_CPU == RBVP_CPU */
+
 #if CONFIG_CPU == X1000
 target/mips/ingenic_x1000/aic-x1000.c
 target/mips/ingenic_x1000/boot-x1000.c
@@ -1840,7 +1964,7 @@ target/mips/ingenic_x1000/uart-x1000.c
 #ifndef USB_NONE
 target/mips/ingenic_x1000/usb-x1000.c
 #endif
-#if (CONFIG_STORAGE & (STORAGE_SD|STORAGE_MMC|STORAGE_ATA))
+#if (CONFIG_STORAGE_HAS(SD) || CONFIG_STORAGE_HAS(MMC) || CONFIG_STORAGE_HAS(ATA))
 target/mips/ingenic/msc-ingenic.c
 #endif
 #ifdef BOOTLOADER
@@ -1875,7 +1999,7 @@ target/mips/ingenic_x1600/uart-x1600.c
 #ifndef USB_NONE
 target/mips/ingenic_x1600/usb-x1600.c
 #endif
-#if (CONFIG_STORAGE & (STORAGE_SD|STORAGE_MMC|STORAGE_ATA))
+#if (CONFIG_STORAGE_HAS(SD) || CONFIG_STORAGE_HAS(MMC) || CONFIG_STORAGE_HAS(ATA))
 target/mips/ingenic/msc-ingenic.c
 target/mips/ingenic_x1600/hibyr1/sdmmc-hibyr1.c
 #endif
@@ -2093,6 +2217,13 @@ target/arm/stm32/usb-stm32h7.c
 #endif
 #endif
 
+#if defined(IRIVER_E150)
+target/mips/atj213x/iriver-e150/button-e150.c
+target/mips/atj213x/iriver-e150/power-e150.c
+target/mips/atj213x/iriver-e150/powermgmt-e150.c
+target/mips/atj213x/iriver-e150/i2c-e150.c
+#endif
+
 #if defined(ECHO_R1)
 target/arm/stm32/echoplayer/adc-echoplayer.c
 target/arm/stm32/echoplayer/audiohw-echoplayer.c
@@ -2242,26 +2373,29 @@ target/hosted/tinyalsa/pcm.c
 #ifdef CPU_ARM
 asm/arm/lcd-as-memframe.S
 #endif
-target/hosted/game_console/kernel-console.c
-target/hosted/game_console/thread-console.c
-target/hosted/game_console/timer-console.c
-target/hosted/game_console/lib/sys_atomic.c
-target/hosted/game_console/lib/sys_file_common.c
+#ifndef N3DS
+/* the PSP runs Rockbox's native scheduler and file stack (psp/) */
 target/hosted/game_console/lib/sys_timer_common.c
-target/hosted/game_console/lib/bfile/bfile-rwmutex.c
 target/hosted/game_console/lib/sys_cond_generic.c
+#endif
+target/hosted/game_console/lib/sys_atomic.c
+#ifdef N3DS
+target/hosted/game_console/lib/sys_file_common.c
+#endif
 
 #ifdef N3DS
 target/hosted/game_console/lib/sys_file_3ds.c
+target/hosted/game_console/lib/sys_fs_async_3ds.c
 target/hosted/game_console/lib/sys_dir_3ds.c
-target/hosted/game_console/lib/sys_thread_3ds.c
 target/hosted/game_console/lib/sys_timer_3ds.c
+target/hosted/game_console/3ds/kernel-3ds.c
 target/hosted/game_console/lib/bfile/bfile-3ds.c
 target/hosted/game_console/3ds/backlight-3ds.c
 target/hosted/game_console/3ds/button-3ds.c
 target/hosted/game_console/3ds/filesystem-3ds.c
 target/hosted/game_console/3ds/lc-3ds.c
 target/hosted/game_console/3ds/lcd-bitmap-3ds.c
+target/hosted/game_console/3ds/lcd-gpu-3ds.c
 target/hosted/game_console/3ds/lc-program-resolver.c
 target/hosted/game_console/3ds/luminance-3ds.c
 target/hosted/game_console/3ds/pcm-3ds.c
@@ -2271,16 +2405,20 @@ target/hosted/game_console/3ds/system-3ds.c
 #endif /* N3DS */
 
 #ifdef SONY_PSP
-target/hosted/game_console/lib/sys_file_psp.c
-target/hosted/game_console/lib/sys_dir_psp.c
+/* native scheduler */
+target/hosted/game_console/psp/kernel-psp.c
+target/hosted/game_console/psp/thread-stack-psp.c
+/* native file stack on the raw Memory Stick */
+target/hosted/game_console/psp/ms-psp.c
+storage.c
 target/hosted/game_console/lib/sys_display_psp.c
+target/hosted/game_console/lib/sys_irq_psp.c
 target/hosted/game_console/lib/sys_kernel_hook.c
+target/hosted/game_console/lib/sys_storage_psp.c
 target/hosted/game_console/lib/sys_thread_psp.c
 target/hosted/game_console/lib/sys_timer_psp.c
-target/hosted/game_console/lib/bfile/bfile-psp.c
 target/hosted/game_console/psp/backlight-psp.c
 target/hosted/game_console/psp/button-psp.c
-target/hosted/game_console/psp/filesystem-psp.c
 target/hosted/game_console/psp/lc-psp.c
 target/hosted/game_console/psp/lcd-bitmap-psp.c
 target/hosted/game_console/psp/pcm-psp.c
@@ -2315,8 +2453,8 @@ drivers/touchpad.c
 #ifdef HAVE_I2C_ASYNC
 drivers/i2c-async.c
 #endif
-#ifdef HAVE_AXP_PMU
-drivers/axp-pmu.c
+#ifdef HAVE_AXP192
+drivers/axp-192.c
 #endif
 #ifdef HAVE_AXP2101
 drivers/axp-2101.c
@@ -2350,7 +2488,7 @@ kernel/semaphore.c
 target/hosted/sdl/thread-sdl.c
 #elif defined(HAVE_POSIX_THREADS)
 target/hosted/headless/thread-posix.c
-#elif !(CONFIG_PLATFORM & PLATFORM_GAME_CONSOLE)
+#else
 kernel/thread.c
 #endif
 kernel/thread-common.c

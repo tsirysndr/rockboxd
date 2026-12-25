@@ -8,7 +8,7 @@
 #define MODEL_NAME   "iAudio X5"
 
 /* define this if you use an ATA controller */
-#define CONFIG_STORAGE STORAGE_ATA
+#define CONFIG_STORAGE STORAGE(0, ATA)
 
 /*define this if the ATA controller and method of USB access support LBA48 */
 #define HAVE_LBA48
@@ -182,7 +182,6 @@
 
 #define BOOTFILE_EXT "iaudio"
 #define BOOTFILE "rockbox." BOOTFILE_EXT
-#define BOOTDIR "/.rockbox"
 
 #define BOOTLOADER_ENTRYPOINT  0x001F0000
 #define FLASH_RAMIMAGE_ENTRY   0x00001000

@@ -20,6 +20,10 @@ FIRMLIB_SRC += $(call preprocess, $(FIRMDIR)/asm/SOURCES)
 FIRMLIB_SRC += $(call preprocess, $(FIRMDIR)/SOURCES)
 FIRMLIB_OBJ := $(call c2obj, $(FIRMLIB_SRC))
 FIRMLIB_OBJ += $(BUILDDIR)/sysfont.o
+
+ifneq ($(filter fmssasm,$(TOOLSET)),)
+  include $(FIRMDIR)/target/arm/s5l8702/ipodnano4g/fmss/fmss.make
+endif
 OTHER_SRC += $(FIRMLIB_SRC)
 
 FIRMLIB = $(BUILDDIR)/firmware/libfirmware.a
@@ -68,3 +72,5 @@ endif
 
 $(BUILDDIR)/rbversion.h:
 	$(call PRINTS,GEN $(@F))$(TOOLSDIR)/genversion.sh $(BUILDDIR) $(SVNVERSION)
+
+GENERATED_HEADERS += $(BUILDDIR)/rbversion.h $(BUILDDIR)/sysfont.h

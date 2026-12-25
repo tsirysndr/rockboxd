@@ -73,7 +73,7 @@
 #include "option_select.h"
 #include "wps.h"
 
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
 #include "ata.h" /* ata_disk_isssd() */
 #endif
 
@@ -174,10 +174,10 @@ const char *get_cuesheetid3_token(struct wps_token *token, struct mp3entry *id3,
                                   int offset_tracks, char *buf, int buf_size)
 {
     struct cuesheet *cue = id3?id3->cuesheet:NULL;
-    if (!cue || !cue->curr_track)
+    if (!cue)
         return NULL;
 
-    struct cue_track_info *track = cue->curr_track;
+    struct cue_track_info *track = &cue->tracks[cue->curr_track_idx];
     if (offset_tracks)
     {
         if (cue->curr_track_idx+offset_tracks < cue->track_count)
@@ -185,18 +185,25 @@ const char *get_cuesheetid3_token(struct wps_token *token, struct mp3entry *id3,
         else
             return NULL;
     }
+
+    uint16_t str;
     switch (token->type)
     {
         case SKIN_TOKEN_METADATA_ARTIST:
-            return *track->performer ? track->performer : NULL;
+            str = track->performer;
+            break;
         case SKIN_TOKEN_METADATA_COMPOSER:
-            return *track->songwriter ? track->songwriter : NULL;
+            str = track->songwriter;
+            break;
         case SKIN_TOKEN_METADATA_ALBUM:
-            return *cue->title ? cue->title : NULL;
+            str = cue->title;
+            break;
         case SKIN_TOKEN_METADATA_ALBUM_ARTIST:
-            return *cue->performer ? cue->performer : NULL;
+            str = cue->performer;
+            break;
         case SKIN_TOKEN_METADATA_TRACK_TITLE:
-            return *track->title ? track->title : NULL;
+            str = track->title;
+            break;
         case SKIN_TOKEN_METADATA_TRACK_NUMBER:
             snprintf(buf, buf_size, "%d/%d",
                      cue->curr_track_idx+offset_tracks+1, cue->track_count);
@@ -204,7 +211,7 @@ const char *get_cuesheetid3_token(struct wps_token *token, struct mp3entry *id3,
         default:
             return NULL;
     }
-    return NULL;
+    return str ? cue_str(cue, str) : NULL;
 }
 
 /* Whole-playlist progress by time (%pX). if track count exceeds MAX_TRACKS
@@ -270,7 +277,7 @@ void wps_playlist_percent_prepare(void)
 
     if (!tmp)
         return;
-#if (CONFIG_STORAGE & STORAGE_ATA) /* Harddrive estimate length based on filesize */
+#if CONFIG_STORAGE_HAS(ATA) /* Harddrive estimate length based on filesize */
     unsigned int last_afmt = AFMT_UNKNOWN;
     uint32_t last_bps = 0;
 #endif
@@ -285,7 +292,7 @@ void wps_playlist_percent_prepare(void)
         if (slot < 0 || slot >= amount)
             goto abort;
 
-#if (CONFIG_STORAGE & STORAGE_ATA) /* Harddrive */
+#if CONFIG_STORAGE_HAS(ATA) /* Harddrive */
         int fd = open(info.filename, O_RDONLY);
         if (fd >= 0)
         {
@@ -498,7 +505,7 @@ const char *get_id3_token(struct wps_token *token, struct mp3entry *id3,
                 {
                     if (limit == TOKEN_VALUE_ONLY)
                         limit = 100; /* make it a percentage */
-                    *intval = limit * elapsed / length + 1;
+                    *intval = (uint64_t)limit * elapsed / length + 1;
                 }
                 snprintf(buf, buf_size, "%lu", 100 * elapsed / length);
                 return buf;
@@ -869,6 +876,9 @@ static const char* NOINLINE get_lif_token_value(struct gui_wps *gwps,
     int a = lif->num_options;
     int b;
     bool number_set = true;
+    /* %if()s nest through their arguments: give up rather than overflow */
+    if (thread_stack_left() < SKIN_IF_TAG_STACK_RESERVE)
+        return NULL;
     struct wps_token *liftoken = SKINOFFSETTOPTR(get_skin_buffer(gwps->data), lif->token);
     const char* out_text = get_token_value(gwps, liftoken, offset, buf, buf_size, &a);
     if (a == -1 && liftoken->type != SKIN_TOKEN_VOLUME)

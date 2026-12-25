@@ -1,29 +1,14 @@
-/* -------------------- NOTES ------------------- */
-
-/* I have a suspicion this isn't right for AXP_IRQ,
- * and it's not used right now anyway.  copied from m3k. */
-/* DEFINE_GPIO(AXP_IRQ,            GPIO_PB(10),    GPIOF_INPUT) */
-
-/* ---------------------------------------------- */
-
-/* WARNING WARNING WARNING WARNING WARNING WARNING WARNING */
-/* ======================================================= */
-/*         DO NOT CHANGE THE ORDER OF THESE DEFINES        */
-/*         WITHOUT CONSIDERING GPIO-X1000.C!!              */
-/* ======================================================= */
-/* WARNING WARNING WARNING WARNING WARNING WARNING WARNING */
-
 /**************************/
 /* PIN GROUPINGS          */
 /************************ */
+
 /*              Name            Port    Pins            Function */
-DEFINE_PINGROUP(LCD_DATA,       GPIO_A, 0xffff <<  0,   GPIOF_DEVICE(1))
-DEFINE_PINGROUP(LCD_CONTROL,    GPIO_B,   0x1a << 16,   GPIOF_DEVICE(1))
-DEFINE_PINGROUP(MSC0,           GPIO_A,   0x3f << 20,   GPIOF_DEVICE(1))
-DEFINE_PINGROUP(SFC,            GPIO_A,   0x3f << 26,   GPIOF_DEVICE(1))
-DEFINE_PINGROUP(I2S,            GPIO_B,   0x1f <<  0,   GPIOF_DEVICE(1))
-DEFINE_PINGROUP(I2C1,           GPIO_C,      3 << 26,   GPIOF_DEVICE(0))
-DEFINE_PINGROUP(I2C2,           GPIO_D,      3 <<  0,   GPIOF_DEVICE(1))
+DEFINE_PINGROUP(LCD_DATA,       GPIO_A, 0xff <<  0,     GPIOF_DEVICE(1))
+DEFINE_PINGROUP(MSC0,           GPIO_A, 0x3f << 20,     GPIOF_DEVICE(1))
+DEFINE_PINGROUP(SFC,            GPIO_A, 0x3f << 26,     GPIOF_DEVICE(1))
+DEFINE_PINGROUP(I2S,            GPIO_B, 0x1f <<  0,     GPIOF_DEVICE(1))
+DEFINE_PINGROUP(I2C1,           GPIO_C, 0x03 << 26,     GPIOF_DEVICE(0))
+DEFINE_PINGROUP(I2C2,           GPIO_D, 0x03 <<  0,     GPIOF_DEVICE(1))
 
 /*          Name                Pin             Function */
 /*************************/
@@ -32,7 +17,7 @@ DEFINE_PINGROUP(I2C2,           GPIO_D,      3 <<  0,   GPIOF_DEVICE(1))
 /* mute DAC: 0 - mute, 1 - play */
 /* Note: This seems to actually be power to the DAC in general,
  * at least on the ES9018K2M devices. Was "DAC_XMIT". */
-DEFINE_GPIO(DAC_PWR,           GPIO_PB(12),    GPIOF_OUTPUT(0))
+DEFINE_GPIO(DAC_PWR,            GPIO_PB(12),    GPIOF_OUTPUT(0))
 
 /* Headphone Amp power */
 DEFINE_GPIO(HPAMP_POWER,        GPIO_PB(6),     GPIOF_OUTPUT(0))
@@ -73,23 +58,23 @@ DEFINE_GPIO(USB_DRVVBUS,        GPIO_PB(25),    GPIOF_OUTPUT(0))
 // GPIO 62 --> PORT B, PIN 30
 DEFINE_GPIO(TCS1421_CFG1,       GPIO_PB(30),    GPIOF_OUTPUT(0))
 
-/* BL POWER */
+/* BACKLIGHT POWER */
 // gpio 89 --> port c, pin 25
-// oh, this is probably backlight power, isn't it?
 DEFINE_GPIO(BL_PWR,             GPIO_PC(25),    GPIOF_OUTPUT(0))
 
 /************/
 /* LCD      */
 /************/
-/* LCD */
 DEFINE_GPIO(LCD_RESET,          GPIO_PB(13),    GPIOF_OUTPUT(0))
-DEFINE_GPIO(LCD_CE,             GPIO_PB(18),    GPIOF_OUTPUT(1))
 DEFINE_GPIO(LCD_RD,             GPIO_PB(16),    GPIOF_OUTPUT(1))
+DEFINE_GPIO(LCD_WR,             GPIO_PB(17),    GPIOF_DEVICE(1))
+DEFINE_GPIO(LCD_CE,             GPIO_PB(18),    GPIOF_OUTPUT(1))
+DEFINE_GPIO(LCD_TE,             GPIO_PB(19),    GPIOF_DEVICE(1)) // should be unused
+DEFINE_GPIO(LCD_DC,             GPIO_PB(20),    GPIOF_DEVICE(1))
 
 /************/
 /* BUTTONS  */
 /************/
-/* Buttons */
 DEFINE_GPIO(BTN_PLAY,           GPIO_PA(16),    GPIOF_INPUT)
 DEFINE_GPIO(BTN_VOL_UP,         GPIO_PA(17),    GPIOF_INPUT)
 DEFINE_GPIO(BTN_VOL_DOWN,       GPIO_PA(19),    GPIOF_INPUT)
@@ -107,42 +92,51 @@ DEFINE_GPIO(BTN_SCROLL_B,       GPIO_PB(23),    GPIOF_INPUT)
 DEFINE_GPIO(BT_PWR,             GPIO_PC(22),    GPIOF_OUTPUT(0))
 
 /* uart0_rxd */
-DEFINE_GPIO(BT_HCI_RXD,       GPIO_PC(10),    GPIOF_DEVICE(0b00))
+DEFINE_GPIO(BT_HCI_RXD,         GPIO_PC(10),    GPIOF_DEVICE(0))
 
 /* uart0_txd */
-DEFINE_GPIO(BT_HCI_TXD,       GPIO_PC(11),    GPIOF_DEVICE(0b00))
+DEFINE_GPIO(BT_HCI_TXD,         GPIO_PC(11),    GPIOF_DEVICE(0))
 
 /* uart0_cts */
-DEFINE_GPIO(BT_HCI_CTS,       GPIO_PC(12),    GPIOF_DEVICE(0b00))
+DEFINE_GPIO(BT_HCI_CTS,         GPIO_PC(12),    GPIOF_DEVICE(0))
 
 /* uart0_rts */
-DEFINE_GPIO(BT_HCI_RTS,       GPIO_PC(13),    GPIOF_DEVICE(0b00))
+DEFINE_GPIO(BT_HCI_RTS,         GPIO_PC(13),    GPIOF_DEVICE(0))
 
 
+/*
+ * WARNING: the _HW1 and _HW4 GPIOs have conflicting functions in several cases.
+ * We can't identify the hardware variant until after detecting the PMU type,
+ * which happens after GPIO initialization. Therefore, any GPIOs whose direction
+ * changes depending the hardware variant are set to INPUT mode as a safe default.
+ *
+ * Later, once the PMU type is detected in power_init() we set these GPIOs to
+ * their correct function. Be careful not to use them before this point! This is
+ * usually no problem because power_init() happens very early.
+ */
 
 
 /****************************** */
 /* HW1/2/3-ONLY STUFF           */
 /****************************** */
-DEFINE_GPIO(HW1_START,              GPIO_PC(0),    GPIOF_OUTPUT(0))
+DEFINE_GPIO(BLUELIGHT_HW1,      GPIO_PC(4),     GPIOF_INPUT)    // actual: output, active high
+
 /************/
 /* BUTTONS  */
 /************/
-DEFINE_GPIO(BTN_BACK_HW1,           GPIO_PD(5),     GPIOF_INPUT)
-DEFINE_GPIO(BTN_POWER_HW1,          GPIO_PB(7),     GPIOF_INPUT)
+DEFINE_GPIO(BTN_BACK_HW1,       GPIO_PD(5),     GPIOF_INPUT)
+DEFINE_GPIO(BTN_POWER_HW1,      GPIO_PB(7),     GPIOF_INPUT)
 
 /**********************/
 /* BLUETOOTH STUFF    */
 /**********************/
 // GPIO 83 --> port C, pin 19
-DEFINE_GPIO(BT_REG_ON_HW1,          GPIO_PC(19),    GPIOF_OUTPUT(0))
+DEFINE_GPIO(BT_REG_ON_HW1,      GPIO_PC(19),    GPIOF_OUTPUT(0))
 
 /************/
 /* LCD      */
 /************/
-/* LCD */
-DEFINE_GPIO(LCD_PWR_HW1,            GPIO_PB(14),    GPIOF_OUTPUT(0))
-DEFINE_GPIO(HW1_END,                GPIO_PC(0),    GPIOF_OUTPUT(0))
+DEFINE_GPIO(LCD_PWR_HW1,        GPIO_PB(14),    GPIOF_INPUT)    // actual: output, active high
 
 
 
@@ -150,13 +144,13 @@ DEFINE_GPIO(HW1_END,                GPIO_PC(0),    GPIOF_OUTPUT(0))
 /****************************** */
 /* HW4-ONLY STUFF               */
 /****************************** */
-DEFINE_GPIO(HW4_START,              GPIO_PC(0),    GPIOF_OUTPUT(0))
-DEFINE_GPIO(BLUELIGHT_HW4,          GPIO_PB(7),    GPIOF_OUTPUT(1))
+DEFINE_GPIO(BLUELIGHT_HW4,      GPIO_PB(7),     GPIOF_INPUT)    // actual: output, active high
+
 /************/
 /* BUTTONS  */
 /************/
-DEFINE_GPIO(BTN_BACK_HW4,           GPIO_PA(18),     GPIOF_INPUT)
-DEFINE_GPIO(BTN_POWER_HW4,          GPIO_PB(31),     GPIOF_INPUT)
+DEFINE_GPIO(BTN_BACK_HW4,       GPIO_PA(18),    GPIOF_INPUT)
+DEFINE_GPIO(BTN_POWER_HW4,      GPIO_PB(31),    GPIOF_INPUT)
 
 /**********************/
 /* BLUETOOTH STUFF    */
@@ -171,7 +165,7 @@ DEFINE_GPIO(HOST_WAKE_BT,       GPIO_PC(19),    GPIOF_OUTPUT(0))
 
 /* bt_reg_on */
 // gpio 82 --> port C, pin 18
-DEFINE_GPIO(BT_REG_ON_HW4,       GPIO_PC(18),    GPIOF_OUTPUT(0))
+DEFINE_GPIO(BT_REG_ON_HW4,      GPIO_PC(18),    GPIOF_INPUT)    // actual: output, active high
 
 /**************/
 /* USB        */
@@ -179,16 +173,15 @@ DEFINE_GPIO(BT_REG_ON_HW4,       GPIO_PC(18),    GPIOF_OUTPUT(0))
 /* USB_TCS1421_CFG0 */
 // set TCS1421_CFG0:1 to 00, Upstream Facing Port (tried others, they don't work)
 // gpio 101 --> port D, pin 5
-DEFINE_GPIO(TCS1421_CFG0,       GPIO_PD(5),     GPIOF_OUTPUT(0))
+DEFINE_GPIO(TCS1421_CFG0_HW4,   GPIO_PD(5),     GPIOF_INPUT)    // actual: output, driven low
 
 /***************/
 /* PLUG DETECT */
 /***************/
 /* HP_DETECT */
 // gpio 46 --> port B, pin 14
-DEFINE_GPIO(HP_DETECT_HW4,          GPIO_PB(14), GPIOF_INPUT)
+DEFINE_GPIO(HP_DETECT_HW4,      GPIO_PB(14),    GPIOF_INPUT)
 
 /* LO_DETECT */
 // gpio 54 --> Port B, pin 22
-DEFINE_GPIO(LO_DETECT_HW4,          GPIO_PB(22), GPIOF_INPUT)
-DEFINE_GPIO(HW4_END,                GPIO_PC(0),  GPIOF_OUTPUT(0))
+DEFINE_GPIO(LO_DETECT_HW4,      GPIO_PB(22),    GPIOF_INPUT)

@@ -159,11 +159,11 @@
 /*
 No access to the NAND yet..
 
-#define CONFIG_STORAGE (STORAGE_NAND | STORAGE_SD)
+#define CONFIG_STORAGE (STORAGE(0, SD) | STORAGE(1, NAND))
 #define HAVE_MULTIDRIVE
 #define NUM_DRIVES 2
 */
-#define CONFIG_STORAGE (STORAGE_SD)
+#define CONFIG_STORAGE STORAGE(0, SD)
 #define HAVE_MULTIVOLUME
 #define HAVE_HOTSWAP_STORAGE_AS_MAIN
 #define INCLUDE_TIMEOUT_API
@@ -196,7 +196,6 @@ No access to the NAND yet..
 #endif
 
 #define BOOTFILE     "rockbox." BOOTFILE_EXT
-#define BOOTDIR      "/.rockbox"
 
 #define CONFIG_USBOTG     USBOTG_JZ4740
 #define HAVE_USBSTACK

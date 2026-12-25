@@ -3,7 +3,6 @@
 #define MODEL_NUMBER    114
 #define BOOTFILE_EXT    "m3k"
 #define BOOTFILE        "rockbox." BOOTFILE_EXT
-#define BOOTDIR         "/.rockbox"
 
 /* CPU defines */
 #define CONFIG_CPU          X1000
@@ -77,7 +76,7 @@
 /* #define WHEEL_ACCEL_START */
 
 /* Storage defines */
-#define CONFIG_STORAGE  STORAGE_SD
+#define CONFIG_STORAGE  STORAGE(0, SD)
 #define HAVE_HOTSWAP
 #define HAVE_HOTSWAP_STORAGE_AS_MAIN
 #define HAVE_MULTIVOLUME
@@ -86,6 +85,9 @@
 
 /* One SD card slot */
 #define SDMMC_HOST_NUM_SD_CONTROLLERS 1
+#define SDMMC_HOST_HIGH_SPEED
+#define SDMMC_HOST_CMD23
+#define SDMMC_HOST_WIDE_BUS
 
 /* RTC settings */
 #define CONFIG_RTC      RTC_X1000
@@ -97,7 +99,7 @@
 #define HAVE_SW_POWEROFF
 
 #ifndef SIMULATOR
-#define HAVE_AXP_PMU 192
+#define HAVE_AXP192
 #define HAVE_POWEROFF_WHILE_CHARGING
 #endif
 

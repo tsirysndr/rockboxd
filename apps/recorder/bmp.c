@@ -567,14 +567,25 @@ int read_bmp_fd(int fd,
         return -3;
     }
 
-    src_dim.width = letoh32(bmph.width);
-    src_dim.height = letoh32(bmph.height);
-    if (src_dim.height < 0) {     /* Top-down BMP file */
-        src_dim.height = -src_dim.height;
+    int32_t bmp_width = letoh32(bmph.width);
+    int32_t bmp_height = letoh32(bmph.height);
+    if (bmp_height < 0) {     /* Top-down BMP file */
+        bmp_height = -bmp_height;
         rset.rowstep = 1;
     } else {              /* normal BMP */
         rset.rowstep = -1;
     }
+
+    /* Reject corrupt dimensions: they don't fit struct dim, and a negative
+     * or huge size overflows the buffer size computations below. */
+    if (bmp_width <= 0 || bmp_height <= 0 ||
+        bmp_width > 0x7fff || bmp_height > 0x7fff) {
+        DEBUGF("read_bmp_fd: bad dimensions %ldx%ld\n",
+               (long)bmp_width, (long)bmp_height);
+        return -4;
+    }
+    src_dim.width = bmp_width;
+    src_dim.height = bmp_height;
 
     depth = letoh16(bmph.bit_count);
     /* 4-byte boundary aligned */
@@ -666,8 +677,8 @@ int read_bmp_fd(int fd,
         return totalsize;
     }
 
-    /* Check if this fits the buffer */
-    if (totalsize > maxsize) {
+    /* Check if this fits the buffer (totalsize wraps for huge images) */
+    if (totalsize <= 0 || totalsize > maxsize) {
         DEBUGF("read_bmp_fd: Bitmap too large for buffer: "
                "%d bytes (%d max).\n", totalsize, maxsize);
         return -6;

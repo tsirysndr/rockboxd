@@ -5,10 +5,9 @@
 
 /* RoLo-related defines */
 #define MODEL_NAME      "HiBy R1 Native"
-#define MODEL_NUMBER    125
+#define MODEL_NUMBER    126
 #define BOOTFILE_EXT    "r1"
 #define BOOTFILE        "rockbox." BOOTFILE_EXT
-#define BOOTDIR         "/.rockbox"
 
 /* CPU defines */
 #define CONFIG_CPU          X1600
@@ -84,7 +83,7 @@
 
 /* microSD on MSC1, with card detect on PB22 and power on PC25. MSC0 is
  * wired to Wi-Fi. Internal SPI-NAND is not exposed as Rockbox storage. */
-#define CONFIG_STORAGE  STORAGE_SD
+#define CONFIG_STORAGE  STORAGE(0, SD)
 #define HAVE_HOTSWAP
 #define HAVE_HOTSWAP_STORAGE_AS_MAIN
 #define HAVE_MULTIVOLUME
@@ -97,6 +96,9 @@
 
 /* One SD card slot */
 #define SDMMC_HOST_NUM_SD_CONTROLLERS 1
+#define SDMMC_HOST_HIGH_SPEED
+#define SDMMC_HOST_CMD23
+#define SDMMC_HOST_WIDE_BUS
 
 /* RTC register definitions are supplied through ingenic-soc.h to the
  * shared driver. */
@@ -168,7 +170,6 @@
 #define HAVE_VOLUME_IN_LIST
 #define HAVE_QUICKSCREEN
 #define HAVE_HOTKEY
-#define AB_REPEAT_ENABLE
 
 /* Bluetooth, Wi-Fi, recording and general-purpose LED support are not
  * implemented. */

@@ -34,6 +34,7 @@
 #include "system-echoplayer.h"
 #include "gpio-stm32h7.h"
 #include "regs/cortex-m/cm_debug.h"
+#include "rbpaths.h"
 
 #define SDRAM_SIZE          (MEMORYSIZE * 1024 * 1024)
 
@@ -77,6 +78,11 @@ static const struct elf_memory_map rb_elf_mmap[] = {
         .addr  = STM32_DTCM_BASE,
         .size  = STM32_DTCM_SIZE,
         .flags = PF_R | PF_W,
+    },
+    {
+        .addr  = STM32_SRAM_AXI_BASE,
+        .size  = STM32_SRAM_AXI_SIZE,
+        .flags = PF_R | PF_W | PF_X | PF_NOINIT,
     },
     {
         .addr  = STM32_SDRAM1_BASE,

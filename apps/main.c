@@ -112,7 +112,7 @@ void rb_signal_firmware_ready(void);
 #if CONFIG_TUNER
 #include "radio.h"
 #endif
-#if (CONFIG_STORAGE & STORAGE_MMC)
+#if CONFIG_STORAGE_HAS(MMC)
 #include "ata_mmc.h"
 #endif
 
@@ -361,43 +361,7 @@ static void init_tagcache(void)
     long talked_tick = 0;
 #endif
     tagcache_init();
-
-    while (!tagcache_is_initialized())
-    {
-        int ret = tagcache_get_commit_step();
-
-        if (ret > 0)
-        {
-#if 0 /* FIXME: Audio isn't even initialized yet! */
-            /* hwcodec can't use voice here, as the database commit
-             * uses the audio buffer. */
-            if(global_settings.talk_menu
-               && (talked_tick == 0
-                   || TIME_AFTER(current_tick, talked_tick+7*HZ)))
-            {
-                talked_tick = current_tick;
-                talk_id(LANG_TAGCACHE_INIT, false);
-                talk_number(ret, true);
-                talk_id(VOICE_OF, true);
-                talk_number(tagcache_get_max_commit_step(), true);
-            }
-#endif
-            if (lang_is_rtl())
-            {
-                splash_progress(ret, tagcache_get_max_commit_step(),
-                               "[%d/%d] %s", ret, tagcache_get_max_commit_step(),
-                               str(LANG_TAGCACHE_INIT));
-            }
-            else
-            {
-                splash_progress(ret, tagcache_get_max_commit_step(),
-                                "%s [%d/%d]", str(LANG_TAGCACHE_INIT), ret,
-                                tagcache_get_max_commit_step());
-            }
-            clear = true;
-        }
-        sleep(HZ/4);
-    }
+    clear = tagcache_splash_build(true, false, false);
     tagtree_init();
 
     if (clear)
@@ -415,7 +379,10 @@ static void init(void)
     system_init();
     core_allocator_init();
     kernel_init();
-#ifdef APPLICATION
+#ifdef HOSTED_USES_STORAGEAPI
+    filesystem_init(); /* Rockbox's own file stack, as on native targets */
+#endif
+#if defined(APPLICATION) && !defined(HOSTED_USES_STORAGEAPI)
     paths_init();
 #endif
     enable_irq();
@@ -463,6 +430,10 @@ static void init(void)
 
 
     storage_init();
+#ifdef HOSTED_USES_STORAGEAPI
+    if (disk_mount_all() <= 0)
+        panicf("No usable FAT16/FAT32 partition found");
+#endif
     pcm_init();
     dsp_init();
     settings_reset();
@@ -620,12 +591,14 @@ static void init(void)
     if(rc)
     {
         lcd_clear_display();
-        lcd_putsf(0, 1, "ATA error: %d", rc);
+        lcd_putsf(0, 1, "Disk error: %d", rc);
         lcd_puts(0, 3, "Press button to debug");
         lcd_update();
         while(!(button_get(true) & BUTTON_REL)); /* DO NOT CHANGE TO ACTION SYSTEM */
+#ifdef HAVE_DBG_PORTS
         dbg_ports();
-        panicf("ata: %d", rc);
+#endif
+        panicf("disk: %d", rc);
     }
 
 #if defined(NEED_ATA_POWER_BATT_MEASURE) && \
@@ -649,7 +622,7 @@ static void init(void)
 #endif
         /* enter USB mode early, before trying to mount */
         if (button_get_w_tmo(HZ/10) == SYS_USB_CONNECTED)
-#if (CONFIG_STORAGE & STORAGE_MMC)
+#if CONFIG_STORAGE_HAS(MMC)
             if (!mmc_touched() ||
                 (mmc_remove_request() == SYS_HOTSWAP_EXTRACTED))
 #endif
@@ -678,7 +651,7 @@ static void init(void)
 #ifndef USB_NONE
             lcd_puts(0, line++, "Insert USB cable");
             lcd_puts(0, line++, "and fix it.");
-#elif !defined(DEBUG) && !(CONFIG_STORAGE & STORAGE_RAMDISK)
+#elif !defined(DEBUG) && !CONFIG_STORAGE_HAS(RAMDISK)
             lcd_puts(0, line++, "Rebooting in 5s");
 #endif
             lcd_puts(0, line++, rbversion);
@@ -712,11 +685,11 @@ static void init(void)
             usb_start_monitoring();
             while(button_get(true) != SYS_USB_CONNECTED) {};
             gui_usb_screen_run(true, button_get_data());
-#elif !defined(DEBUG) && !(CONFIG_STORAGE & STORAGE_RAMDISK)
+#elif !defined(DEBUG) && !CONFIG_STORAGE_HAS(RAMDISK)
             sleep(HZ*5);
 #endif
 
-#if !defined(DEBUG) && !(CONFIG_STORAGE & STORAGE_RAMDISK)
+#if !defined(DEBUG) && !CONFIG_STORAGE_HAS(RAMDISK)
             system_reboot();
 #else
             rc = disk_mount_all();

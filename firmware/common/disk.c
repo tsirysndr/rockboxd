@@ -172,7 +172,7 @@ bool disk_init(IF_MD_NONVOID(int drive))
     unsigned int sector_size = info->sector_size;
 #endif
 
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
     disk_writer_lock();
 #ifdef MAX_VARIABLE_LOG_SECTOR
     disk_log_sector_size[IF_MD_DRV(drive)] = info->sector_size;
@@ -190,20 +190,34 @@ bool disk_init(IF_MD_NONVOID(int drive))
                info->sector_size);
     }
 #endif  /* !MAX_VARIABLE_LOG_SECTOR */
-#endif  /* STORAGE_ATA */
-
-    memset(sector, 0, DC_CACHE_BUFSIZE);
-    storage_read_sectors(IF_MD(drive,) 0, 1, sector);
+#endif  /* CONFIG_STORAGE_HAS(ATA) */
 
     bool init = false;
+
+    /* Read 0th sector */
+    memset(sector, 0, DC_CACHE_BUFSIZE);
+    if (storage_read_sectors(IF_MD(drive,) 0, 1, sector))
+        goto done;
+
+    /* For each drive, start at a different position */
+    struct partinfo *pinfo = &part[IF_MD_DRV(drive)*MAX_PARTITIONS_PER_DRIVE];
+    memset(pinfo, 0, sizeof(*pinfo)*MAX_PARTITIONS_PER_DRIVE);
+#ifdef MAX_VIRT_SECTOR_SIZE
+    disk_sector_multiplier[IF_MD_DRV(drive)] = 1;
+#endif
+
+#if defined(IPOD_ARCH) && defined(BOOTLOADER) && (defined(CPU_PP) || defined(IPOD_NANO2G))
+    if (BYTES2INT16(sector, 0) == 0x5245) {
+        /* Apple Device Descriptor Record, block 0 */
+        part[IF_MD_DRV(drive)*MAX_PARTITIONS_PER_DRIVE].type = PARTITION_TYPE_MACPOD;
+        init = true;
+        goto done;
+    }
+#endif /* IPOD_ARCH */
 
     /* check that the boot sector is initialized */
     if (BYTES2INT16(sector, 510) == 0xaa55)
     {
-        /* For each drive, start at a different position, in order not to
-           destroy the first entry of drive 0. That one is needed to calculate
-           config sector position. */
-        struct partinfo *pinfo = &part[IF_MD_DRV(drive)*MAX_PARTITIONS_PER_DRIVE];
 	uint8_t is_gpt = 0;
 
         disk_writer_lock();
@@ -256,7 +270,10 @@ bool disk_init(IF_MD_NONVOID(int drive))
 #endif
 
             for (unsigned int i = 0 ; i < (sizeof(try_gpt) / sizeof(try_gpt[0])) ; i++) {
-                storage_read_sectors(IF_MD(drive,) try_gpt[i], 1, sector);
+                if (storage_read_sectors(IF_MD(drive,) try_gpt[i], 1, sector)) {
+                    disk_writer_unlock();
+                    goto done;
+                }
                 part_lba = BYTES2INT64(ptr, 0);
                 if (part_lba == 0x5452415020494645ULL) {
                     part_entries = 1;
@@ -293,17 +310,29 @@ bool disk_init(IF_MD_NONVOID(int drive))
 	    part_entries = BYTES2INT32(ptr, 80);
 	    part_entry_size = BYTES2INT32(ptr, 84);
 
+#ifdef DEFAULT_VIRT_SECTOR_SIZE
+            part_lba *= disk_sector_multiplier[IF_MD_DRV(drive)];
+#endif
+
 	    int part = 0;
 reload:
-	    storage_read_sectors(IF_MD(drive,) part_lba, 1, sector);
+	    if (storage_read_sectors(IF_MD(drive,) part_lba, 1, sector)) {
+                disk_writer_unlock();
+                goto done;
+            }
             uint8_t *pptr = ptr;
             while (part < MAX_PARTITIONS_PER_DRIVE && part_entries) {
                 if (pptr - ptr >= LOG_SECTOR_SIZE(drive)) {
+#ifdef DEFAULT_VIRT_SECTOR_SIZE
+                    part_lba+=disk_sector_multiplier[IF_MD_DRV(drive)];
+#else
                     part_lba++;
+#endif
                     goto reload;
                 }
 
-		/* Parse GPT entry.  We only care about the "General Data" type, ie:
+
+                /* Parse GPT entry.  We only care about the "General Data" type, ie:
 		     EBD0A0A2-B9E5-4433-87C0-68B6B72699C7
                      LE32     LE16 LE16 BE16 BE16
                 */
@@ -374,6 +403,36 @@ reload:
         DEBUGF("Bad boot sector signature\n");
     }
 
+#if defined(IPOD_ARCH) && defined(BOOTLOADER) && !(defined(CPU_PP) || defined(IPOD_NANO2G))
+#if defined(IPOD_NANO3G) || defined(IPOD_IPOD6G)
+#ifdef DEFAULT_VIRT_SECTOR_SIZE
+#define HFS_SECTOR_SIZE DEFAULT_VIRT_SECTOR_SIZE
+#else
+#define HFS_SECTOR_SIZE SECTOR_SIZE
+#endif
+    /* sector 1 + 1KB offset should be HFS signature
+       Apple uses DEFAULT_VIRT_SECTOR_SIZE on these devices */
+    if (storage_read_sectors(IF_MD(drive,) (pinfo[0].start + ((HFS_SECTOR_SIZE+1024)/HFS_SECTOR_SIZE))*(HFS_SECTOR_SIZE/SECTOR_SIZE), 1, sector))
+        goto done;
+    if (BYTES2INT16(sector, (HFS_SECTOR_SIZE+1024) % HFS_SECTOR_SIZE) == 0x2b48) {
+        pinfo[0].type = PARTITION_TYPE_MACPOD;
+        init = true;
+        goto done;
+    }
+#undef HFS_SECTOR_SIZE
+#elif defined(IPOD_NANO4G) // and later, maybe?
+    /* Read sector 0, look for Device Descriptor Record */
+    if (storage_read_sectors(IF_MD(drive,) pinfo[0].start, 1, sector))
+        goto done;
+    if (BYTES2INT16(sector, 0) == 0x5245) {
+        pinfo[0].type = PARTITION_TYPE_MACPOD;
+        init = true;
+        goto done;
+    }
+#endif /* IPOD_NANO4G */
+#endif /* IPOD_ARCH && BOOTLOADER */
+
+done:
     dc_release_buffer(sector);
     return init;
 }
@@ -411,8 +470,12 @@ int disk_mount(int drive)
     }
 
     struct partinfo *pinfo = &part[IF_MD_DRV(drive)*MAX_PARTITIONS_PER_DRIVE];
-#ifdef MAX_VIRT_SECTOR_SIZE
-    disk_sector_multiplier[IF_MD_DRV(drive)] = 1;
+
+#if defined(IPOD_ARCH) && defined(BOOTLOADER)
+    if (pinfo[0].type == PARTITION_TYPE_MACPOD) {
+        disk_writer_unlock();
+        return 0;
+    }
 #endif
 
     /* try "superfloppy" mode */
@@ -443,7 +506,9 @@ int disk_mount(int drive)
         {
             if (pinfo[i].type == 0x05 ||
                 pinfo[i].type == 0x0f ||
-                pinfo[i].type == 0x3f ||
+#ifdef IPOD_ARCH
+                pinfo[i].type == PARTITION_TYPE_IPOD_FIRMARE ||
+#endif
                 (i != 0 && pinfo[i].type == 0))
                 continue;  /* skip free/extended partitions */
 
@@ -484,7 +549,7 @@ int disk_mount(int drive)
         }
 
 #if defined(MAX_VIRT_SECTOR_SIZE) && defined(MAX_PHYS_SECTOR_SIZE)
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
         if (mounted)
             ata_set_phys_sector_mult(disk_sector_multiplier[IF_MD_DRV(drive)]);
 #else

@@ -1673,16 +1673,16 @@
 </phrase>
 <phrase>
   id: LANG_CUESHEET_ENABLE
-  desc: cuesheet support option
+  desc: deprecated
   user: core
   <source>
-    *: "Cuesheet Support"
+    *: ""
   </source>
   <dest>
-    *: "Cuesheet-Unterstützung"
+    *: ""
   </dest>
   <voice>
-    *: "Cuesheet-Unterstützung"
+    *: ""
   </voice>
 </phrase>
 <phrase>
@@ -3477,7 +3477,7 @@
   <source>
     *: none
     rtc: "ON = Set"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "PLAY = Set"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "PLAY = Set"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECT = Set"
     iriverh100,iriverh120,iriverh300: "NAVI = Set"
     mpiohd300: "ENTER = Set"
@@ -3487,7 +3487,7 @@
   <dest>
     *: none
     rtc: "ON = Speichern"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "PLAY = Speichern"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "PLAY = Speichern"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECT = Speichern"
     iriverh100,iriverh120,iriverh300: "NAVI = Speichern"
     mpiohd300: "ENTER = Speichern"
@@ -3505,7 +3505,7 @@
   <source>
     *: none
     rtc: "OFF = Revert"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "BACK = Revert"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "BACK = Revert"
     gigabeatfx,mrobe500: "POWER = Revert"
     gogearsa9200: "LEFT = Revert"
     iaudiom5,iaudiox5: "RECORD = Revert"
@@ -3519,7 +3519,7 @@
   <dest>
     *: none
     rtc: "OFF = Abbrechen"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "BACK = Abbrechen"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "BACK = Abbrechen"
     gigabeatfx,mrobe500: "POWER = Abbrechen"
     gogearsa9200: "LEFT = Abbrechen"
     iaudiom5,iaudiox5: "RECORD = Abbrechen"
@@ -14690,7 +14690,7 @@
   user: core
   <source>
     *: "Press LEFT to cancel."
-    android,hifietma*: "Press BACK to cancel."
+    android,hifietma*,zenvision: "Press BACK to cancel."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Press POWER to cancel."
     ihifi760,ihifi960: "Double tap RETURN to cancel."
     ihifi770,ihifi770c,ihifi800: "Press HOME to cancel."
@@ -14705,7 +14705,7 @@
   </source>
   <dest>
     *: "Zum Abbrechen LINKS drücken."
-    android,hifietma*,vibe500: "Zum Abbrechen ZURÜCK drücken."
+    android,hifietma*,vibe500,zenvision: "Zum Abbrechen ZURÜCK drücken."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Zum Abbrechen POWER drücken."
     ihifi760,ihifi960: "Zum Abbrechen ZURÜCK doppeldrücken."
     ihifi770,ihifi770c,ihifi800: "Zum Abbrechen STARTMENÜ drücken."
@@ -14719,7 +14719,7 @@
   </dest>
   <voice>
     *: "Zum Abbrechen LINKS drücken."
-    android,hifietma*,vibe500: "Zum Abbrechen ZURÜCK drücken."
+    android,hifietma*,vibe500,zenvision: "Zum Abbrechen ZURÜCK drücken."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Zum Abbrechen POWER drücken."
     ihifi760,ihifi960: "Zum Abbrechen ZURÜCK doppeldrücken."
     ihifi770,ihifi770c,ihifi800: "Zum Abbrechen STARTMENÜ drücken."
@@ -15790,20 +15790,6 @@
   </dest>
   <voice>
     *: "Schnell (Verzeichnis-Zwischenspeicher ignorieren)"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_WPS
-  desc: in Settings
-  user: core
-  <source>
-    *: "What's Playing Screen"
-  </source>
-  <dest>
-    *: "Wiedergabebildschirm"
-  </dest>
-  <voice>
-    *: "Wiedergabebildschirm"
   </voice>
 </phrase>
 <phrase>
@@ -17190,7 +17176,7 @@
   </source>
   <dest>
     *: none
-    recording: "Recording Screen"
+    recording: "Aufnahmebildschirm"
   </dest>
   <voice>
     *: none
@@ -17224,7 +17210,7 @@
   </source>
   <dest>
     *: none
-    recording_remote: "Remote Recording Screen"
+    recording_remote: "Remote Aufnahmebildschirm"
   </dest>
   <voice>
     *: none
@@ -17246,5 +17232,50 @@
   <voice>
     *: none
     recording_remote: "Skin für Remote Aufnahmebildschirm"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TAGNAVI_EDIT_MENUS
+  desc: Database menu, opens the menu editor
+  user: core
+  <source>
+    *: "Edit Menus"
+  </source>
+  <dest>
+    *: "Menüs bearbeiten"
+  </dest>
+  <voice>
+    *: "Menüs bearbeiten"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_EQUALIZER_OPTIMIZER
+  desc: in the equalizer settings menu, runs the EQ Optimizer plugin
+  user: core
+  <source>
+    *: "EQ Optimizer"
+  </source>
+  <dest>
+    *: "EQ-Optimierer"
+  </dest>
+  <voice>
+    *: "EQ-Optimierer"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_H264_HARDWARE_VIDEO_SIDE
+  desc: in the h264_player menu
+  user: core
+  <source>
+    *: none
+    ipod6g,ipodnano4g: "Click wheel side"
+  </source>
+  <dest>
+    *: none
+    ipod6g,ipodnano4g: "Click-Wheel Seite"
+  </dest>
+  <voice>
+    *: none
+    ipod6g,ipodnano4g: "Klickrad Seite"
   </voice>
 </phrase>

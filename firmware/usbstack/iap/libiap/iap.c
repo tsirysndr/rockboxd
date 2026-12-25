@@ -134,7 +134,7 @@ static IAPBool send_artwork_chunk_cb(struct IAPContext* ctx) {
 
         payload->index = swap_16(ctx->artwork_chunk_index);
     }
-    struct IAPSpan artwork;
+    struct IAPSpan artwork = {0};
     size_t         copy_size = 0;
     if(!ctx->opts.artwork_single_report || ctx->artwork_chunk_index != 0) {
         check_ret(iap_platform_get_artwork_ptr(ctx, &ctx->artwork, &artwork), iap_false);
@@ -302,9 +302,11 @@ static int32_t handle_command(struct IAPContext* ctx, uint8_t lingo, uint16_t co
             case IAPLingoID_SimpleRemote:
                 response->bits = swap_64(IAPRetIPodOptionsForLingoSimpleRemoteBits_ContextSpecificControls);
                 break;
+            case IAPLingoID_ExtendedInterface:
+                response->bits = swap_64(IAPRetIPodOptionsForLingoExtendedInterfaceBits_PlayControl);
+                break;
             case IAPLingoID_General:
             case IAPLingoID_DisplayRemote:
-            case IAPLingoID_ExtendedInterface:
             case IAPLingoID_DigitalAudio:
             case IAPLingoID_Storage: /* TODO: this is not supported */
                 response->bits = 0;
@@ -731,11 +733,12 @@ static int32_t handle_command(struct IAPContext* ctx, uint8_t lingo, uint16_t co
                 return IAPExtendedInterfaceCommandID_ReturnIndexedPlayingTrackInfo;
             } break;
             case IAPExtendedIndexedPlayingTrackInfoType_TrackArtworkCount: {
-                // IAPArtworkPixelFormats_RGB565LE;
-                // struct IAPExtendedRetIndexedPlayingTrackInfoTrackArtworkCountPayload payload = {
-                //     .};
-                warn("artwork not implemented");
-                return -IAPAckStatus_ECommandFailed;
+                /* same as DisplayRemote::GetIndexedPlayingTrackInfo:
+                 * one artwork in the format returned by GetArtworkFormats */
+                alloc_response_extra(IAPExtendedRetIndexedPlayingTrackInfoTrackArtworkCountPayload, sizeof(response->data[0]));
+                response->data[0].format = 0;
+                response->data[0].count  = swap_16(1);
+                return IAPExtendedInterfaceCommandID_ReturnIndexedPlayingTrackInfo;
             } break;
             default:
                 warn("invalid request type 0x%02" PRIX8, request->type);
@@ -747,6 +750,12 @@ static int32_t handle_command(struct IAPContext* ctx, uint8_t lingo, uint16_t co
             const int32_t ret = handle_command(ctx, IAPLingoID_DisplayRemote, IAPDisplayRemoteCommandID_GetArtworkFormats, request_span, response_span);
             check_ret(ret == IAPDisplayRemoteCommandID_RetArtworkFormats, ret);
             return IAPExtendedInterfaceCommandID_RetArtworkFormats;
+        } break;
+        case IAPExtendedInterfaceCommandID_GetTrackArtworkTimes: {
+            /* same as DisplayRemote::GetTrackArtworkTimes */
+            const int32_t ret = handle_command(ctx, IAPLingoID_DisplayRemote, IAPDisplayRemoteCommandID_GetTrackArtworkTimes, request_span, response_span);
+            check_ret(ret == IAPDisplayRemoteCommandID_RetTrackArtworkTimes, ret);
+            return IAPExtendedInterfaceCommandID_RetTrackArtworkTimes;
         } break;
         case IAPExtendedInterfaceCommandID_GetTrackArtworkData: {
             const int32_t ret = start_artwork_data(ctx, request_span, iap_true);
@@ -975,7 +984,7 @@ static int32_t handle_in_connected(struct IAPContext* ctx, uint8_t lingo, uint16
         switch(command) {
         case IAPGeneralCommandID_IdentifyDeviceLingoes: {
             read_request(IAPIdentifyDeviceLingoesPayload);
-            switch(swap_32(request->options)) {
+            switch(swap_32(request->options) & IAPIdentifyDeviceLingoesOptions_AuthMask) {
             case IAPIdentifyDeviceLingoesOptions_NoAuth:
                 break;
             case IAPIdentifyDeviceLingoesOptions_DeferAuth:
@@ -994,7 +1003,7 @@ static int32_t handle_in_connected(struct IAPContext* ctx, uint8_t lingo, uint16
         }
         break;
     }
-    return -IAPAckStatus_EUnknownID;
+    return -IAPAckStatus_EBadParameter;
 }
 
 static int32_t handle_in_idps(struct IAPContext* ctx, uint8_t lingo, uint16_t command, struct IAPSpan* request_span, struct IAPSpan* response_span) {
@@ -1017,7 +1026,7 @@ static int32_t handle_in_idps(struct IAPContext* ctx, uint8_t lingo, uint16_t co
         }
         break;
     }
-    return iap_false;
+    return -IAPAckStatus_EBadParameter;
 }
 
 static IAPBool send_auth_challenge_sig_cb(struct IAPContext* ctx) {
@@ -1025,6 +1034,9 @@ static IAPBool send_auth_challenge_sig_cb(struct IAPContext* ctx) {
     struct IAPSpan                     request_span = _iap_get_buffer_for_send_payload(ctx);
     struct IAPGetAccAuthSigPayload2p0* request      = iap_span_alloc(&request_span, sizeof(*request));
     check_ret(request != NULL, iap_false);
+    /* random, as the accessory is to sign a challenge it can't have
+     * signed before: see RetAccessoryAuthenticationSignature */
+    iap_platform_get_random(ctx, request->challenge, sizeof(request->challenge));
     request->retry = 1;
     check_ret(_iap_send_packet(ctx, IAPLingoID_General, IAPGeneralCommandID_GetAccessoryAuthenticationSignature, _iap_next_trans_id(ctx), request_span.ptr), iap_false);
     return iap_true;
@@ -1054,6 +1066,11 @@ static int32_t handle_in_auth(struct IAPContext* ctx, uint8_t lingo, uint16_t co
             }
         } break;
         case IAPGeneralCommandID_RetAccessoryAuthenticationSignature: {
+            /* The signature is accepted without being checked. To
+             * authenticate the accessory, verify it here: it signs the
+             * challenge sent by send_auth_challenge_sig_cb() with the key of
+             * the certificate sent in RetAccessoryAuthenticationInfo, which
+             * would have to be kept, and checked against Apple's CA. */
             print("accessory signature");
             /* iap_platform_dump_hex(request->ptr, request->size); */
 
@@ -1068,7 +1085,7 @@ static int32_t handle_in_auth(struct IAPContext* ctx, uint8_t lingo, uint16_t co
         }
         break;
     }
-    return -IAPAckStatus_EUnknownID;
+    return -IAPAckStatus_EBadParameter;
 }
 
 static int32_t build_ipod_ack_response(uint8_t lingo, uint16_t command, uint8_t status, struct IAPSpan* response_span) {
@@ -1169,17 +1186,27 @@ IAPBool _iap_feed_packet(struct IAPContext* ctx, const uint8_t* const data, cons
     /* now span contains only payload */
 
     /* request handling */
-    if(ctx->trans_id_support == TransIDUnknown) {
-        check_ret(lingo == IAPLingoID_General, iap_false);
+    /* An accessory may identify again at any time, e.g. after resetting
+     * its own iAP stack, and the way it identifies decides whether it
+     * uses transaction IDs. Start over from the connected phase. */
+    const IAPBool identify = lingo == IAPLingoID_General &&
+                             (command == IAPGeneralCommandID_StartIDPS ||
+                              command == IAPGeneralCommandID_IdentifyDeviceLingoes);
+    if(identify) {
         if(command == IAPGeneralCommandID_StartIDPS) {
             ctx->trans_id_support = TransIDSupported;
-        } else if(command == IAPGeneralCommandID_IdentifyDeviceLingoes) {
+        } else {
             ctx->trans_id_support  = TransIDNotSupported;
             ctx->handling_trans_id = -1;
-        } else {
-            warn("the first command(%02X:%04X) must be StartIDPS or IdentifyDeviceLingoes", lingo, command);
-            return iap_false;
         }
+        ctx->phase                       = IAPPhase_Connected;
+        ctx->enabled_notifications_3     = 0;
+        ctx->enabled_notifications_4     = 0;
+        ctx->waiting_for_audio_attrs_ack = iap_false;
+        ctx->on_send_complete            = NULL;
+    } else if(ctx->trans_id_support == TransIDUnknown) {
+        warn("the first command(%02X:%04X) must be StartIDPS or IdentifyDeviceLingoes", lingo, command);
+        return iap_false;
     }
     if(ctx->trans_id_support == TransIDSupported) {
         check_ret(iap_span_read_16(&span, &buf.u16), iap_false);

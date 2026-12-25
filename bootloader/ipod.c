@@ -204,9 +204,9 @@ void fatal_error(void)
 
 #if defined(MAX_VIRT_SECTOR_SIZE) && defined(DEFAULT_VIRT_SECTOR_SIZE)
 #ifdef HAVE_MULTIDRIVE
-            for (int i = 0 ; i < NUM_DRIVES ; i++)
+    for (int i = 0 ; i < NUM_DRIVES ; i++)
 #endif
-                disk_set_sector_multiplier(IF_MD(i,) DEFAULT_VIRT_SECTOR_SIZE/SECTOR_SIZE);
+        disk_set_sector_multiplier(IF_MD(i,) DEFAULT_VIRT_SECTOR_SIZE/SECTOR_SIZE);
 #endif
 
     usb_init();
@@ -364,6 +364,12 @@ void* main(void)
     rc = disk_mount_all();
     if (rc<=0)
     {
+        disk_partinfo(0, &pinfo);
+        if (pinfo.type == PARTITION_TYPE_MACPOD) {
+            printf("MacPod detected\n");
+            fatal_error();
+        }
+
 #ifdef STORAGE_GET_INFO
         struct storage_info sinfo;
         storage_get_info(0, &sinfo);

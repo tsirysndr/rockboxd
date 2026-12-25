@@ -3501,7 +3501,7 @@
   <source>
     *: none
     rtc: "ON = Set"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "PLAY = Set"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "PLAY = Set"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECT = Set"
     iriverh100,iriverh120,iriverh300: "NAVI = Set"
     mpiohd300: "ENTER = Set"
@@ -3511,7 +3511,7 @@
   <dest>
     *: none
     rtc: "켬 버튼 = 설정"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "재생 버튼 = 설정"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "재생 버튼 = 설정"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "선택 버튼 = 설정"
     iriverh100,iriverh120,iriverh300: "탐색 버튼 = 설정"
     mpiohd300: "진입 버튼 = 설정"
@@ -3529,7 +3529,7 @@
   <source>
     *: none
     rtc: "OFF = Revert"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "BACK = Revert"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "BACK = Revert"
     gigabeatfx,mrobe500: "POWER = Revert"
     gogearsa9200: "LEFT = Revert"
     iaudiom5,iaudiox5: "RECORD = Revert"
@@ -3543,7 +3543,7 @@
   <dest>
     *: none
     rtc: "끔 버튼 = 취소"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "뒤로가기 버튼 = 취소"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "뒤로가기 버튼 = 취소"
     gigabeatfx,mrobe500: "전원 버튼 = 취소"
     gogearsa9200: "왼쪽 버튼 = 취소"
     iaudiom5,iaudiox5: "녹음 버튼 = 취소"
@@ -14683,7 +14683,7 @@
   user: core
   <source>
     *: "Press LEFT to cancel."
-    android,hifietma*: "Press BACK to cancel."
+    android,hifietma*,zenvision: "Press BACK to cancel."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Press POWER to cancel."
     ihifi760,ihifi960: "Double tap RETURN to cancel."
     ihifi770,ihifi770c,ihifi800: "Press HOME to cancel."
@@ -14698,7 +14698,7 @@
   </source>
   <dest>
     *: "취소하려면 왼쪽 버튼을 누르세요."
-    android,hifietma*: "취소하려면 뒤로가기 버튼을 누르세요."
+    android,hifietma*,zenvision: "취소하려면 뒤로가기 버튼을 누르세요."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "취소하려면 전원 버튼을 누르세요."
     ihifi760,ihifi960: "취소하려면 리턴 버튼을 두 번 탭하세요."
     ihifi770,ihifi770c,ihifi800: "취소하려면 홈 버튼을 누르세요."
@@ -14713,7 +14713,7 @@
   </dest>
   <voice>
     *: "취소하려면 왼쪽 버튼을 누르세요."
-    android,hifietma*: "취소하려면 뒤로가기 버튼을 누르세요."
+    android,hifietma*,zenvision: "취소하려면 뒤로가기 버튼을 누르세요."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "취소하려면 전원 버튼을 누르세요."
     ihifi760,ihifi960: "취소하려면 리턴 버튼을 두 번 탭하세요."
     ihifi770,ihifi770c,ihifi800: "취소하려면 홈 버튼을 누르세요."

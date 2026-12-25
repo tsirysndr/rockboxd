@@ -47,7 +47,7 @@
 #define HAVE_FLASH_STORAGE
 
 /* define this if the flash memory uses the SecureDigital Memory Card protocol */
-#define CONFIG_STORAGE STORAGE_SD
+#define CONFIG_STORAGE STORAGE(0, SD)
 
 /* LCD dimensions */
 #define LCD_WIDTH  128
@@ -73,6 +73,7 @@
 /* define this if you have a real-time clock */
 #ifndef BOOTLOADER
 #define CONFIG_RTC RTC_AS3514
+#define HAVE_RTC_IRQ
 #endif
 
 /* Define this if you have a software controlled poweroff */
@@ -145,7 +146,6 @@
 
 #define BOOTFILE_EXT "sansa"
 #define BOOTFILE "rockbox." BOOTFILE_EXT
-#define BOOTDIR "/.rockbox"
 
 #define IRAM_LCDFRAMEBUFFER IBSS_ATTR /* put the lcd frame buffer in IRAM */
 

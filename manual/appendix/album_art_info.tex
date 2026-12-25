@@ -16,10 +16,17 @@ theme}. For this feature to work, there are a few requirements.
 }%
 The image files must be in either BMP or JPEG format\opt{albumart}{, while embedded
 album art is currently limited to JPEG}.
-Rockbox does not support RLE-compressed BMP files, nor does it
-support progressive and multi-scan JPEG files.
-JPEG files must consist of a single scan with interleaved components, 
-as progressive and multi-scan images require much more memory to decode.
+Rockbox does not support RLE-compressed BMP files.
+JPEG files may be baseline or progressive. A baseline JPEG file must
+consist of a single scan with interleaved components.
+Progressive JPEG files are decoded at a reduced resolution to save
+memory, so they can look less sharp than a baseline JPEG file of the
+same size.
+Baseline JPEG files and most progressive JPEG files can be up to 32767
+pixels wide and high. Some less common progressive files, which store
+each colour component in a separate scan, are limited to about 2000
+pixels wide on players with little memory, and are not shown if they
+are larger.
 
 \section{Where to put album art}
 

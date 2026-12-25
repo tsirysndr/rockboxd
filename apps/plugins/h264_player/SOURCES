@@ -1,4 +1,6 @@
 mp4_demux.c
+mkv_demux.c
+video_frame.c
 video_audio.c
 video_pcm.c
 video_playback.c

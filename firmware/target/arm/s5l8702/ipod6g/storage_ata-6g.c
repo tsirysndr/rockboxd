@@ -62,6 +62,8 @@
 #define CEATA_DAT_NONBUSY_TIMEOUT 5000000
 #define CEATA_MMC_RCA 1
 
+#define ATA_TRANSFER_TIMEOUT 2000000 /* 2 seconds */
+
 /** static, private data **/
 static uint8_t ceata_taskfile[16] STORAGE_ALIGN_ATTR;
 static bool ceata;
@@ -173,7 +175,7 @@ static int mmc_dsta_check_command_success(bool disable_crc)
     return 0;
 }
 
-static bool mmc_send_command(uint32_t cmd, uint32_t arg, uint32_t* result, int timeout)
+static int mmc_send_command(uint32_t cmd, uint32_t arg, uint32_t* result, int timeout)
 {
     long starttime = USEC_TIMER;
     while ((SDCI_STATE & SDCI_STATE_CMD_STATE_MASK) != SDCI_STATE_CMD_STATE_CMD_IDLE)
@@ -198,7 +200,7 @@ static bool mmc_send_command(uint32_t cmd, uint32_t arg, uint32_t* result, int t
         RET_ERR(1);
     SDCI_CMD = cmd | SDCI_CMD_CMDSTR;
     long sleepbase = USEC_TIMER;
-    while (TIMEOUT_EXPIRED(sleepbase, 1000))
+    while (!TIMEOUT_EXPIRED(sleepbase, 1000))
         yield();
     while (!(SDCI_DSTA & SDCI_DSTA_CMDEND))
     {
@@ -573,13 +575,15 @@ static int ata_set_feature(uint32_t feature, uint32_t param)
 {
     if (ceata)
     {
+#if 0   /* SET_FEATURE only supported on PATA, not CE-ATA! */
         memset(ceata_taskfile, 0, 16);
-        ceata_taskfile[0x1] = feature;
-        ceata_taskfile[0x2] = param;
+        ceata_taskfile[0x9] = feature;
+        ceata_taskfile[0xa] = param;
         ceata_taskfile[0xf] = CMD_SET_FEATURES;
         PASS_RC(ceata_wait_idle(), 2, 0);
         PASS_RC(ceata_write_multiple_register(0, ceata_taskfile, 16), 2, 1);
         PASS_RC(ceata_wait_idle(), 2, 2);
+#endif
     }
     else
     {
@@ -736,9 +740,8 @@ static int ata_power_up(void)
         dma_mode = param;
 #endif /* HAVE_ATA_DMA */
         ata_dma = param ? true : false;
-        PASS_RC(ata_set_feature(0x03, param), 3, 4); /* Transfer mode */
 
-        /* SET_FEATURE only supported on PATA, not CE-ATA */
+        PASS_RC(ata_set_feature(0x03, param), 3, 4); /* Transfer mode */
         if (identify_info[82] & BIT(5))
             PASS_RC(ata_set_feature(0x02, 0), 3, 5); /* Enable volatile write cache */
         if (identify_info[82] & BIT(6))
@@ -850,7 +853,7 @@ static int ata_rw_chunk_internal(uint64_t sector, uint32_t cnt, void* buffer, bo
 #ifdef HAVE_ATA_DMA
         if (ata_dma)
         {
-            PASS_RC(ata_wait_for_start_of_transfer(500000), 2, 1);
+            PASS_RC(ata_wait_for_start_of_transfer(ATA_TRANSFER_TIMEOUT), 2, 1);
             if (write)
             {
                 ATA_SBUF_START = buffer;
@@ -870,7 +873,7 @@ static int ata_rw_chunk_internal(uint64_t sector, uint32_t cnt, void* buffer, bo
             ATA_IRQ = BITRANGE(0, 4);
             ATA_IRQ_MASK = BIT(0);
             ATA_COMMAND = BIT(0);
-            if (semaphore_wait(&ata_wakeup, 500000 * HZ / 1000000) == OBJ_WAIT_TIMEDOUT)
+            if (semaphore_wait(&ata_wakeup, ATA_TRANSFER_TIMEOUT * HZ / 1000000) == OBJ_WAIT_TIMEDOUT)
             {
                 ATA_COMMAND = BIT(1);
                 ATA_CFG &= ~(BITRANGE(2, 3) | BIT(12));
@@ -885,7 +888,7 @@ static int ata_rw_chunk_internal(uint64_t sector, uint32_t cnt, void* buffer, bo
             while (cnt--)
             {
                 uint16_t i;
-                PASS_RC(ata_wait_for_start_of_transfer(500000), 2, 1);
+                PASS_RC(ata_wait_for_start_of_transfer(ATA_TRANSFER_TIMEOUT), 2, 1);
                 if (write)
                     for (i = 0; i < log_sector_size/2; i++)
                         ata_write_cbr(&ATA_PIO_DTR, ((uint16_t*)buffer)[i]);
@@ -895,7 +898,7 @@ static int ata_rw_chunk_internal(uint64_t sector, uint32_t cnt, void* buffer, bo
                 buffer += log_sector_size;
             }
         }
-        PASS_RC(ata_wait_for_end_of_transfer(100000), 2, 3);
+        PASS_RC(ata_wait_for_end_of_transfer(ATA_TRANSFER_TIMEOUT), 2, 3);
         return 0;
     }
 }
@@ -965,7 +968,7 @@ int ata_soft_reset(void)
     int rc;
     mutex_lock(&ata_mutex);
     if (!ata_powered)
-        PASS_RC(ata_power_up(), 1, 0);
+        PASS_RC_MTX(ata_power_up(), 1, 0, &ata_mutex);
     ata_set_active();
     if (ceata)
     {
@@ -987,7 +990,7 @@ int ata_soft_reset(void)
 int ata_hard_reset(void)
 {
     mutex_lock(&ata_mutex);
-    PASS_RC(ata_power_up(), 0, 0);
+    PASS_RC_MTX(ata_power_up(), 0, 0, &ata_mutex);
     ata_set_active();
     mutex_unlock(&ata_mutex);
     return 0;
@@ -998,7 +1001,7 @@ static int ata_reset(void)
     int rc;
     mutex_lock(&ata_mutex);
     if (!ata_powered)
-        PASS_RC(ata_power_up(), 2, 0);
+        PASS_RC_MTX(ata_power_up(), 2, 0, &ata_mutex);
     ata_set_active();
     rc = ata_soft_reset();
     if (IS_ERR(rc))
@@ -1053,7 +1056,12 @@ void ata_spindown(int seconds)
     ata_sleep_timeout = seconds * HZ;
 }
 
-static void ata_flush_cache(void)
+/* Allow more than the usual 1s for the drive to finish writing back its
+ * cache. A flush that still times out is reported, and ata_sleepnow()
+ * then keeps the drive powered and retries later. */
+#define ATA_FLUSH_TIMEOUT 3000000
+
+static int ata_flush_cache(void)
 {
     uint8_t cmd;
 
@@ -1062,12 +1070,12 @@ static void ata_flush_cache(void)
     if (ceata) {
         memset(ceata_taskfile, 0, 16);
         ceata_taskfile[0xf] = CMD_FLUSH_CACHE_EXT;  /* CE-ATA only supports EXT */
-        ceata_wait_idle();
-        ceata_write_multiple_register(0, ceata_taskfile, 16);
-        ceata_wait_idle();
+        PASS_RC(ceata_wait_idle(), 2, 0);
+        PASS_RC(ceata_write_multiple_register(0, ceata_taskfile, 16), 2, 1);
+        PASS_RC(ceata_wait_idle(), 2, 2);
     } else {
         if (!canflush) {
-            return;
+            return 0;
         } else if (ata_lba48 && identify_info[83] & BIT(13)) {
             cmd = CMD_FLUSH_CACHE_EXT; /* Flag, optional, ATA-6 and up, for use with LBA48 devices. Mandatory for CE-ATA */
         } else if (identify_info[83] & BIT(12)) {
@@ -1077,31 +1085,50 @@ static void ata_flush_cache(void)
         } else {
             /* If neither command is supported then don't issue it. */
             canflush = 0;
-            return;
+            return 0;
         }
 
-        ata_wait_for_rdy(1000000);
+        PASS_RC(ata_wait_for_rdy(ATA_FLUSH_TIMEOUT), 2, 3);
         ata_write_cbr(&ATA_PIO_DVR, 0);
         ata_write_cbr(&ATA_PIO_CSD, cmd);
-        ata_wait_for_rdy(1000000);
+        PASS_RC(ata_wait_for_rdy(ATA_FLUSH_TIMEOUT), 2, 4);
     }
+
+    return 0;
 }
 
 int ata_flush(void)
 {
-    if (ata_powered) {
-        mutex_lock(&ata_mutex);
-        ata_flush_cache();
-        mutex_unlock(&ata_mutex);
-    }
-    return 0;
+    int rc = 0;
+
+    /* Check the power state under the lock: ata_sleepnow() may power the
+     * drive down while we wait for it. */
+    mutex_lock(&ata_mutex);
+    if (ata_powered)
+        rc = ata_flush_cache();
+    mutex_unlock(&ata_mutex);
+    return rc;
 }
 
 void ata_sleepnow(void)
 {
     mutex_lock(&ata_mutex);
 
-    ata_flush_cache();
+    if (!ata_powered) {
+        mutex_unlock(&ata_mutex);
+        return;
+    }
+
+    /* Cutting power while the drive still holds unwritten data in its
+     * cache corrupts the filesystem. If the flush fails or times out,
+     * keep the drive powered and try again after another idle period.
+     */
+    if (ata_flush_cache()) {
+        logf("ata FLUSH failed, not powering down");
+        ata_set_active();
+        mutex_unlock(&ata_mutex);
+        return;
+    }
 
     if (ceata || ata_disk_can_sleep()) {
         logf("ata SLEEP %ld", current_tick);
@@ -1115,10 +1142,13 @@ void ata_sleepnow(void)
             sleep(HZ);
             PWRCON(0) |= (1 << 9);
         } else {
-            ata_wait_for_rdy(1000000);
-            ata_write_cbr(&ATA_PIO_DVR, 0);
-            ata_write_cbr(&ATA_PIO_CSD, CMD_STANDBY_IMMEDIATE);
-            ata_wait_for_rdy(1000000);
+            /* STANDBY IMMEDIATE writes back any cached data as well, so
+             * give it the same time as a flush. */
+            if (ata_wait_for_rdy(ATA_FLUSH_TIMEOUT) == 0) {
+                ata_write_cbr(&ATA_PIO_DVR, 0);
+                ata_write_cbr(&ATA_PIO_CSD, CMD_STANDBY_IMMEDIATE);
+                ata_wait_for_rdy(ATA_FLUSH_TIMEOUT);
+            }
             sleep(HZ / 30);
             ATA_CONTROL = 0;
             while (!(ATA_CONTROL & BIT(1)))
@@ -1286,7 +1316,7 @@ int ata_event(long id, intptr_t data)
         if (!ata_powered ||
             TIME_BEFORE(current_tick, ata_last_activity_value + ata_sleep_timeout))
         {
-            STG_EVENT_ASSERT_ACTIVE(STORAGE_ATA);
+            STG_EVENT_ASSERT_ACTIVE(STORAGE_ATA_BIT);
         }
     }
     else if (id == Q_STORAGE_SLEEPNOW)
@@ -1299,12 +1329,12 @@ int ata_event(long id, intptr_t data)
     }
     else if (id == SYS_USB_CONNECTED)
     {
-        STG_EVENT_ASSERT_ACTIVE(STORAGE_ATA);
+        STG_EVENT_ASSERT_ACTIVE(STORAGE_ATA_BIT);
     }
     else
     {
         rc = storage_event_default_handler(id, data, ata_last_activity_value,
-                                           STORAGE_ATA);
+                                           STORAGE_ATA_BIT);
     }
 
     return rc;

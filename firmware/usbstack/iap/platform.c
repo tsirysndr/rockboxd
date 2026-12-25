@@ -17,6 +17,7 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
+#include <stdlib.h>
 #include "audio.h"
 #include "buffering.h"
 #include "core_alloc.h"
@@ -78,6 +79,16 @@ int iap_platform_send_hid_report(struct IAPContext* iap_ctx, const void* ptr, si
     return ret == 0 ? (int)size : ret;
 }
 
+/* not cryptographic, which is enough while the signature of the
+ * authentication challenge isn't verified */
+void iap_platform_get_random(struct IAPContext* iap_ctx, void* ptr, size_t size) {
+    (void)iap_ctx;
+    uint8_t* p = ptr;
+    while(size-- > 0) {
+        *p++ = rand();
+    }
+}
+
 IAPBool iap_platform_get_ipod_serial_num(struct IAPContext* iap_ctx, struct IAPSpan* serial) {
     (void)iap_ctx;
     static const char* serial_num = "000000000000";
@@ -98,7 +109,8 @@ IAPBool iap_platform_get_play_status(struct IAPContext* iap_ctx, struct IAPPlatf
     status->track_pos_ms   = id3->elapsed;
     status->track_index    = playlist_get_display_index() - 1;
     status->track_count    = playlist_amount();
-    status->track_caps     = IAPIPodStateTrackCapBits_HasReleaseDate;
+    status->track_caps     = id3->year > 0 ?
+        IAPIPodStateTrackCapBits_HasReleaseDate : 0;
     if(plt->aa_slot >= 0 && playback_current_aa_hid(plt->aa_slot) >= 0) {
         status->track_caps |= IAPIPodStateTrackCapBits_HasAlbumArts;
     }
@@ -266,7 +278,7 @@ IAPBool iap_platform_get_hold_switch_state(struct IAPContext* iap_ctx, IAPBool* 
 }
 
 /* taken from iap-core.c */
-static void get_trackinfo(const unsigned int track, struct mp3entry* id3) {
+static bool get_trackinfo(const unsigned int track, struct mp3entry* id3) {
     int tracknum = track;
     tracknum += playlist_get_first_index(NULL);
     if(tracknum >= playlist_amount()) {
@@ -275,10 +287,16 @@ static void get_trackinfo(const unsigned int track, struct mp3entry* id3) {
 
     if(playlist_next(0) != tracknum) {
         struct playlist_track_info info;
-        playlist_get_track_info(NULL, tracknum, &info);
-        get_metadata(id3, -1, info.filename);
+        if(playlist_get_track_info(NULL, tracknum, &info) != 0)
+            return false;
+        return get_metadata(id3, -1, info.filename);
     } else {
-        memcpy(id3, audio_current_track(), sizeof(*id3));
+        const struct mp3entry* current = audio_current_track();
+        if(current == NULL)
+            return false;
+        /* mp3entry contains pointers into its own tag buffers. */
+        copy_mp3entry(id3, current);
+        return true;
     }
 }
 
@@ -286,15 +304,18 @@ IAPBool iap_platform_get_indexed_track_info(struct IAPContext* iap_ctx, uint32_t
     struct Platform* plt = iap_ctx->platform;
 
     struct playlist_track_info track;
-    struct mp3entry            id3;
+    /* A full mp3entry can exhaust the USB thread's stack. All metadata
+     * calls from libiap are serialized by the iAP context mutex. */
+    static struct mp3entry id3;
     check_act(playlist_get_track_info(NULL, index, &track) == 0, return iap_false);
-    get_trackinfo(index, &id3);
+    check_act(get_trackinfo(index, &id3), return iap_false);
 
     if(info->total_ms != NULL) {
         *info->total_ms = id3.length;
     }
     if(info->caps != NULL) {
-        *info->caps = IAPIPodStateTrackCapBits_HasReleaseDate;
+        *info->caps = id3.year > 0 ?
+            IAPIPodStateTrackCapBits_HasReleaseDate : 0;
         /* FIXME: respect index */
         if(plt->aa_slot >= 0 && playback_current_aa_hid(plt->aa_slot) >= 0) {
             *info->caps |= IAPIPodStateTrackCapBits_HasAlbumArts;
@@ -309,23 +330,46 @@ IAPBool iap_platform_get_indexed_track_info(struct IAPContext* iap_ctx, uint32_t
         info->release_date->seconds = 0;
     }
     if(info->artist != NULL) {
-        check_act(iap_span_append(info->artist, id3.artist, strlen(id3.artist) + 1), return iap_false);
+        const char* value = id3.artist ? id3.artist : "";
+        check_act(iap_span_append(info->artist, value,
+                                  strlen(value) + 1),
+                  return iap_false);
     }
     if(info->composer != NULL) {
-        check_act(iap_span_append(info->composer, id3.composer, strlen(id3.composer) + 1), return iap_false);
+        const char* value = id3.composer ? id3.composer : "";
+        check_act(iap_span_append(info->composer, value,
+                                  strlen(value) + 1),
+                  return iap_false);
     }
     if(info->album != NULL) {
-        check_act(iap_span_append(info->album, id3.album, strlen(id3.album) + 1), return iap_false);
+        const char* value = id3.album ? id3.album : "";
+        check_act(iap_span_append(info->album, value,
+                                  strlen(value) + 1),
+                  return iap_false);
     }
     if(info->title != NULL) {
-        check_act(iap_span_append(info->title, id3.title, strlen(id3.title) + 1), return iap_false);
+        const char* value = id3.title ? id3.title : "";
+        check_act(iap_span_append(info->title, value,
+                                  strlen(value) + 1),
+                  return iap_false);
     }
     return iap_true;
 }
 
 IAPBool iap_platform_set_playing_track(struct IAPContext* iap_ctx, uint32_t index) {
     (void)iap_ctx;
-    audio_skip((int)index - playlist_next(0));
+    /* The accessory counts from the first track of the playlist, as in
+     * the index we report (playlist_get_display_index() - 1), so skip
+     * relative to that. An index out of range is rejected: audio_skip()
+     * and the playlist code take time proportional to the offset without
+     * yielding. */
+    const int amount = playlist_amount();
+    check_act(index < (uint32_t)amount, return iap_false,
+              "track %lu of %d", (unsigned long)index, amount);
+    const int current = playlist_get_display_index() - 1;
+    if((int)index != current) {
+        audio_skip((int)index - current);
+    }
     return iap_true;
 }
 
@@ -333,6 +377,7 @@ IAPBool iap_platform_open_artwork(struct IAPContext* iap_ctx, uint32_t index, st
     struct Platform* plt = iap_ctx->platform;
     /* only aa for currently playing track is available */
     check_act((int)index == playlist_get_display_index() - 1, return iap_false);
+    check_act(plt->aa_slot >= 0, return iap_false);
     const int hid = playback_current_aa_hid(plt->aa_slot);
     check_act(hid >= 0, return iap_false, "%d %d", plt->aa_slot, hid);
     struct bitmap* bmp;

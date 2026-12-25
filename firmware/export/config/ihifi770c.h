@@ -51,9 +51,10 @@
 
 /* The NAND's FTL scheme is not known yet, so the NAND is not storage here:
  * only the FTL scheme finder is built (Debug > View FTL scheme). Once a
- * report confirms the scheme, define CONFIG_RK27XX_FTL and add STORAGE_NAND,
+ * report confirms the scheme, define CONFIG_RK27XX_FTL and add STORAGE(1, NAND),
  * as config/hifimanhm60x.h does. */
-#define CONFIG_STORAGE STORAGE_SD
+#define CONFIG_STORAGE STORAGE(0, SD)
+#define SDMMC_HOST_NUM_SD_CONTROLLERS 1
 #define NUM_DRIVES 1
 
 #define CONFIG_NAND NAND_RK27XX
@@ -185,6 +186,5 @@
 #define RKW_FORMAT
 #define BOOTFILE_EXT "rkw"
 #define BOOTFILE "rockbox." BOOTFILE_EXT
-#define BOOTDIR "/.rockbox"
 
 #endif /* SIMULATOR */

@@ -44,6 +44,10 @@ static int16_t predictor_coef_table[32] IBSS_ATTR;
 static int16_t predictor_coef_table_a[32] IBSS_ATTR;
 static int16_t predictor_coef_table_b[32] IBSS_ATTR;
 
+/* the uncompressed low bytes of a frame's samples, kept apart from the
+ * output buffers which the entropy decoder writes */
+static uint16_t shift_buffer[ALAC_MAX_CHANNELS][ALAC_BLOCKSIZE];
+
 
 /* Endian/aligment safe functions - only used in alac_set_info() */
 static uint32_t get_uint32be(unsigned char* p)
@@ -168,13 +172,16 @@ static inline void unreadbits(alac_file *alac, int bits)
         alac->input_buffer_bitaccumulator *= -1;
 }
 
-#define count_leading_zeros(x) bs_generic(x, BS_CLZ|BS_SHORT)
+#define count_leading_zeros(x) bs_generic(x, BS_CLZ)
+
+/* Without a CLZ instruction, bs_generic() is a table lookup and its
+   16-bit form (BS_SHORT) is cheaper; use it when the argument fits. */
+#if !defined(CPU_ARM) || ARM_ARCH < 5
+#define CLZ_BY_TABLE
+#endif
 
 #define RICE_THRESHOLD 8 // maximum number of bits for a rice prefix.
 
-static inline int32_t entropy_decode_value(alac_file* alac,
-                             int readsamplesize,
-                             int k) ICODE_ATTR_ALAC;
 static inline int32_t entropy_decode_value(alac_file* alac,
                              int readsamplesize,
                              int k)
@@ -219,15 +226,9 @@ static inline int32_t entropy_decode_value(alac_file* alac,
     return x;
 }
 
-static void entropy_rice_decode(alac_file* alac,
-                         int32_t* output_buffer,
-                         int output_size,
-                         int readsamplesize,
-                         int rice_initialhistory,
-                         int rice_kmodifier,
-                         int rice_historymult,
-                         int rice_kmodifier_mask) ICODE_ATTR_ALAC;
-static void entropy_rice_decode(alac_file* alac,
+/* The original decoder, kept for streams outside what the fast one
+ * handles (see entropy_rice_decode). */
+static void entropy_rice_decode_generic(alac_file* alac,
                          int32_t* output_buffer,
                          int output_size,
                          int readsamplesize,
@@ -245,11 +246,23 @@ static void entropy_rice_decode(alac_file* alac,
         int32_t        decoded_value;
         int32_t        final_value;
         int32_t        k;
+        uint32_t       x = (history >> 9) + 3;
         
-        k = 31 - rice_kmodifier - count_leading_zeros((history >> 9) + 3);
-        
-        if (k < 0) k += rice_kmodifier;
-        else k = rice_kmodifier;
+#ifdef CLZ_BY_TABLE
+        if (x < 0x10000)
+        {
+            /* the same k as below, for 16-bit x */
+            k = 31 - bs_generic(x, BS_CLZ|BS_SHORT);
+            if (k > rice_kmodifier)
+                k = rice_kmodifier;
+        }
+        else
+#endif
+        {
+            k = 31 - rice_kmodifier - count_leading_zeros(x);
+            if (k < 0) k += rice_kmodifier;
+            else k = rice_kmodifier;
+        }
         
         decoded_value = entropy_decode_value(alac, readsamplesize, k);
         
@@ -281,7 +294,12 @@ static void entropy_rice_decode(alac_file* alac,
             // note: block_size is always 16bit
             block_size = entropy_decode_value(alac, 16, k) & rice_kmodifier_mask;
             
-            // got block_size 0s
+            if (block_size > 0xFFFF)
+                sign_modifier = 0;
+
+            // got block_size 0s, no more than the frame has left
+            if (block_size > output_size - output_count - 1)
+                block_size = output_size - output_count - 1;
             if (block_size > 0)
             {
                 memset(&output_buffer[output_count + 1], 0, 
@@ -289,13 +307,211 @@ static void entropy_rice_decode(alac_file* alac,
                 output_count += block_size;
             }
             
-            if (block_size > 0xFFFF)
-                sign_modifier = 0;
-            
             history = 0;
         }
     }
 }
+
+/* Fast entropy decoder.  The next bits of the stream are kept in a word,
+ * left-aligned, with zeros below them, so that a whole Rice code is read
+ * with a count of leading ones and one shift instead of a bit at a time.
+ * It holds at most 32 bits, so it reads at most four bytes past the
+ * current position, against three for readbits(). */
+
+#define CACHE_REFILL()                                      \
+    while (bits <= 24) {                                    \
+        cache |= (uint32_t)*p++ << (24 - bits);             \
+        bits += 8;                                          \
+    }
+
+/* Two bytes when 16 bits or fewer are left, which leaves at least 17.
+ * The empty asm stops gcc turning the two byte loads into a halfword
+ * load and a byte swap, which costs three more instructions on ARM. */
+#define CACHE_REFILL16()                                    \
+    if (bits <= 16) {                                       \
+        uint32_t b0_ = p[0];                                \
+        asm ("" : "+r" (b0_));                              \
+        cache |= ((b0_ << 8) | p[1]) << (16 - bits);        \
+        p += 2;                                             \
+        bits += 16;                                         \
+    }
+
+/* Number of leading ones in the cache, at most RICE_THRESHOLD + 1. */
+static inline unsigned int cache_leading_ones(uint32_t cache)
+{
+#if defined(CPU_ARM) && ARM_ARCH >= 5
+    return __builtin_clz(~cache | (1u << (31 - (RICE_THRESHOLD + 1))));
+#else
+    /* bs_log2_tab, as rice_k() uses, so the loop needs one table address */
+    uint32_t top = (~cache) >> 24;
+    if (LIKELY(top))
+        return 7 - bs_log2_tab[top];
+    return 8 + ((cache >> 23) & 1);
+#endif
+}
+
+/* k for the next value: floor(log2((history >> 9) + 3)), at most kmodifier.
+ * lim is 1 << kmodifier. */
+static inline int rice_k(int history, int kmodifier, uint32_t lim)
+{
+    uint32_t v = (history >> 9) + 3;
+#if defined(CPU_ARM) && ARM_ARCH >= 5
+    int k = 31 - __builtin_clz(v);
+    (void)lim;
+    return k < kmodifier ? k : kmodifier;
+#else
+    (void)kmodifier;
+    if (v > lim)
+        v = lim;
+    return bs_generic(v, BS_LOG2 | BS_SHORT);
+#endif
+}
+
+/* One value, as entropy_decode_value().  Needs 1 <= k <= 16 and
+ * 1 <= readsamplesize <= 32, and enough bits: ones + 1 + k for the code,
+ * which 25 always is; the escape refills for itself after its prefix. */
+#define CACHE_DECODE_VALUE(x, k, readsamplesize)                        \
+do {                                                                    \
+    unsigned int ones_ = cache_leading_ones(cache);                     \
+    if (LIKELY(ones_ <= RICE_THRESHOLD)) {                              \
+        uint32_t v_;                                                    \
+        int used_ = (k);                                                \
+        cache <<= ones_ + 1;                                            \
+        v_ = cache >> (32 - (k));                                       \
+        (x) = (ones_ << (k)) - ones_;                                   \
+        if (v_ > 1)                                                     \
+            (x) += v_ - 1;                                              \
+        else                                                            \
+            used_ -= 1;                                                 \
+        cache <<= used_;                                                \
+        bits -= ones_ + 1 + used_;                                      \
+    } else {                                                            \
+        int n_ = (readsamplesize);                                      \
+        cache <<= RICE_THRESHOLD + 1;                                   \
+        bits -= RICE_THRESHOLD + 1;                                     \
+        CACHE_REFILL();                                                 \
+        (x) = 0;                                                        \
+        if (n_ > 16) {                                                  \
+            n_ -= 16;                                                   \
+            (x) = (cache >> (32 - n_)) << 16;                           \
+            cache <<= n_;                                               \
+            bits -= n_;                                                 \
+            CACHE_REFILL();                                             \
+            n_ = 16;                                                    \
+        }                                                               \
+        (x) |= cache >> (32 - n_);                                      \
+        cache <<= n_;                                                   \
+        bits -= n_;                                                     \
+    }                                                                   \
+} while (0)
+
+static void entropy_rice_decode(alac_file* alac,
+                         int32_t* output_buffer,
+                         int output_size,
+                         int readsamplesize,
+                         int rice_initialhistory,
+                         int rice_kmodifier,
+                         int rice_historymult,
+                         int rice_kmodifier_mask) ICODE_ATTR_ALAC;
+static void entropy_rice_decode(alac_file* alac,
+                         int32_t* output_buffer,
+                         int output_size,
+                         int readsamplesize,
+                         int rice_initialhistory,
+                         int rice_kmodifier,
+                         int rice_historymult,
+                         int rice_kmodifier_mask)
+{
+    const unsigned char *p;
+    uint32_t cache;
+    int bits;
+    int history = rice_initialhistory;
+    int sign_modifier = 0;
+    uint32_t lim = (uint32_t)rice_kmodifier_mask + 1;
+    int32_t *out = output_buffer;
+    int32_t *end = output_buffer + output_size;
+
+    /* The fast path needs k <= 15 (for BS_SHORT on ARMv4 and the 16-bit
+     * peek) and values below 2^31 (for the sign arithmetic). */
+    if (UNLIKELY(rice_kmodifier < 1 || rice_kmodifier > 15 ||
+                 readsamplesize < 1 || readsamplesize > 31))
+    {
+        entropy_rice_decode_generic(alac, output_buffer, output_size,
+                                    readsamplesize, rice_initialhistory,
+                                    rice_kmodifier, rice_historymult,
+                                    rice_kmodifier_mask);
+        return;
+    }
+
+    p = alac->input_buffer;
+    cache = 0;
+    bits = 0;
+    CACHE_REFILL();
+    cache <<= alac->input_buffer_bitaccumulator;
+    bits -= alac->input_buffer_bitaccumulator;
+
+    while (out < end)
+    {
+        uint32_t x;
+        int32_t decoded_value;
+        int k;
+
+        CACHE_REFILL16();
+        k = rice_k(history, rice_kmodifier, lim);
+        /* 17 bits cover the code unless the prefix or k is long */
+        if (UNLIKELY(cache_leading_ones(cache) + 1 + k > (unsigned)bits))
+            CACHE_REFILL();
+        CACHE_DECODE_VALUE(x, k, readsamplesize);
+
+        decoded_value = x + sign_modifier;
+        /* (decoded_value + 1) / 2, negated if decoded_value is odd */
+        *out++ = (decoded_value >> 1) ^ -(decoded_value & 1);
+
+        sign_modifier = 0;
+
+        history += (decoded_value * rice_historymult)
+                - ((history * rice_historymult) >> 9);
+
+        if (decoded_value > 0xFFFF)
+            history = 0xFFFF;
+
+        /* special case, for compressed blocks of 0 */
+        if (UNLIKELY(history < 128))
+        {
+            if (out >= end)
+                break;
+
+            int32_t block_size;
+
+            sign_modifier = 1;
+
+            k = count_leading_zeros(history) + ((history + 16) / 64) - 24;
+
+            CACHE_REFILL();
+            CACHE_DECODE_VALUE(x, k, 16);
+            block_size = x & rice_kmodifier_mask;
+
+            if (block_size > 0xFFFF)
+                sign_modifier = 0;
+
+            /* no more than the frame has left */
+            if (block_size > end - out)
+                block_size = end - out;
+            if (block_size > 0)
+            {
+                memset(out, 0, block_size * sizeof(*out));
+                out += block_size;
+            }
+
+            history = 0;
+        }
+    }
+
+    /* hand the position back, rounded to the bit */
+    alac->input_buffer = (unsigned char *)p - ((bits + 7) >> 3);
+    alac->input_buffer_bitaccumulator = (8 - (bits & 7)) & 7;
+}
+
 
 #define SIGN_EXTENDED32(val, bits) ((val << (32 - bits)) >> (32 - bits))
 
@@ -303,6 +519,145 @@ static void entropy_rice_decode(alac_file* alac,
                      ((v < 0) ? (-1) : \
                                 ((v > 0) ? (1) : \
                                            (0)))
+
+/* The unrolled predictors below hold the coefficients as 32-bit values
+ * for a whole frame, where the table and the generic loop keep them as
+ * int16_t and wrap.  Each sample moves a coefficient by at most one, so the
+ * two agree unless one could pass the int16 range within the frame. */
+static inline int coefs_fit(const int16_t *coefs, int n, int output_size)
+{
+    int j;
+
+    for (j = 0; j < n; j++)
+    {
+        int c = coefs[j];
+        if (c < 0)
+            c = -c;
+        if (c > 32767 - output_size)
+            return 0;
+    }
+    return 1;
+}
+
+#ifdef CPU_ARM_CLASSIC
+/* arm.S */
+void alac_fir_adapt_4_arm(int32_t *x, int32_t *end, int16_t *coefs,
+                          uint32_t packed);
+void alac_fir_adapt_5_arm(int32_t *x, int32_t *end, int16_t *coefs,
+                          uint32_t packed);
+void alac_fir_adapt_6_arm(int32_t *x, int32_t *end, int16_t *coefs,
+                          uint32_t packed);
+void alac_fir_adapt_7_arm(int32_t *x, int32_t *end, int16_t *coefs,
+                          uint32_t packed);
+void alac_fir_adapt_8_arm(int32_t *x, int32_t *end, int16_t *coefs,
+                          uint32_t packed);
+#endif
+
+#ifndef CPU_ARM_CLASSIC
+/* The adaptive FIR for a fixed order N, which the compiler unrolls.  The
+ * coefficients are held in locals for the whole call, and the differences
+ * from the oldest sample, x[N - j] - x[0], are computed once per sample and
+ * used both for the prediction and for adapting the coefficients.
+ *
+ * The adaptation is sign-sign: coefficient j moves by the sign of its
+ * difference, against the sign of the error, starting from the newest
+ * sample, until the error is used up.  Each step uses up
+ * (|d| >> quant) * (N - j) of it; for negative errors the shift is of
+ * -|d|, which rounds the other way. */
+static inline __attribute__((always_inline))
+void fir_adapt_order(const int32_t *error_buffer, int32_t *x, int output_size,
+                     int readsamplesize, int16_t *coef_table, const int N,
+                     int quant)
+{
+    int32_t c[8];
+    const int round = 1 << (quant - 1);
+    const int sh = 32 - readsamplesize;
+    int i, j;
+
+    for (j = 0; j < N; j++)
+        c[j] = coef_table[j];
+
+    for (i = N + 1; i < output_size; i++)
+    {
+        int32_t d[8];
+        int32_t top = x[0];
+        int32_t sum = 0;
+        int32_t err = error_buffer[i];
+        int32_t out;
+
+        for (j = 0; j < N; j++)
+        {
+            d[j] = x[N - j] - top;
+            sum += d[j] * c[j];
+        }
+
+        out = ((sum + round) >> quant) + top + err;
+        x[N + 1] = (out << sh) >> sh;
+
+        if (err > 0)
+        {
+            for (j = N - 1; j >= 0; j--)
+            {
+                int32_t dj = d[j];
+                if (dj > 0)
+                {
+                    c[j]++;
+                    err -= (dj >> quant) * (N - j);
+                }
+                else if (dj < 0)
+                {
+                    c[j]--;
+                    err -= ((-dj) >> quant) * (N - j);
+                }
+                if (err <= 0)
+                    break;
+            }
+        }
+        else if (err < 0)
+        {
+            for (j = N - 1; j >= 0; j--)
+            {
+                int32_t dj = d[j];
+                if (dj > 0)
+                {
+                    c[j]--;
+                    err -= ((-dj) >> quant) * (N - j);
+                }
+                else if (dj < 0)
+                {
+                    c[j]++;
+                    err -= (dj >> quant) * (N - j);
+                }
+                if (err >= 0)
+                    break;
+            }
+        }
+
+        x++;
+    }
+
+    for (j = 0; j < N; j++)
+        coef_table[j] = c[j];
+}
+
+#define FIR_ADAPT(n)                                                        \
+static void fir_adapt_##n(const int32_t *error_buffer, int32_t *x,         \
+                          int output_size, int readsamplesize,             \
+                          int16_t *coef_table, int quant)                  \
+                          __attribute__((noinline)) ICODE_ATTR_ALAC;        \
+static void fir_adapt_##n(const int32_t *error_buffer, int32_t *x,         \
+                          int output_size, int readsamplesize,             \
+                          int16_t *coef_table, int quant)                  \
+{                                                                           \
+    fir_adapt_order(error_buffer, x, output_size, readsamplesize,          \
+                    coef_table, n, quant);                                  \
+}
+FIR_ADAPT(4)
+FIR_ADAPT(5)
+FIR_ADAPT(6)
+FIR_ADAPT(7)
+FIR_ADAPT(8)
+#endif /* !CPU_ARM_CLASSIC */
 
 static void predictor_decompress_fir_adapt(int32_t *error_buffer,
                                            int32_t *buffer_out,
@@ -364,150 +719,76 @@ static void predictor_decompress_fir_adapt(int32_t *error_buffer,
         }
     }
 
-    /* 4 and 8 are very common cases (the only ones i've seen).
-
-      The following code is an initial attempt to unroll and optimise
-      these two cases by the Rockbox project.  More work is needed. 
-     */
-
-    /* optimised case: 4 */
-    if (predictor_coef_num == 4)
+    /* Apple's encoder uses orders 4 and 8, FFmpeg's 4 to 6 by default */
+    if (predictor_coef_num >= 4 && predictor_coef_num <= 8 &&
+        output_size > predictor_coef_num + 1 &&
+        predictor_quantitization >= 1 && predictor_quantitization <= 15 &&
+        coefs_fit(predictor_coef_table, predictor_coef_num, output_size))
     {
-        for (i = 4 + 1; i < output_size; i++)
+#ifdef CPU_ARM_CLASSIC
+        if (error_buffer == buffer_out &&
+            readsamplesize >= 1 && readsamplesize <= 32)
         {
-            int sum = 0;
-            int outval;
-            int error_val = error_buffer[i];
+            int q = predictor_quantitization;
+            uint32_t packed = q | ((32 - readsamplesize) << 8) |
+                              ((1u << (q - 1)) << 16);
+            int32_t *end = buffer_out + output_size - predictor_coef_num - 1;
 
-            sum = (buffer_out[4] - buffer_out[0]) * predictor_coef_table[0]
-                + (buffer_out[3] - buffer_out[0]) * predictor_coef_table[1]
-                + (buffer_out[2] - buffer_out[0]) * predictor_coef_table[2]
-                + (buffer_out[1] - buffer_out[0]) * predictor_coef_table[3];
-
-            outval = (1 << (predictor_quantitization-1)) + sum;
-            outval = outval >> predictor_quantitization;
-            outval = outval + buffer_out[0] + error_val;
-            outval = SIGN_EXTENDED32(outval, readsamplesize);
-
-            buffer_out[4+1] = outval;
-
-            if (error_val > 0)
+            switch (predictor_coef_num)
             {
-                int predictor_num = 4 - 1;
-
-                while (predictor_num >= 0 && error_val > 0)
-                {
-                    int val = buffer_out[0] - buffer_out[4 - predictor_num];
-
-                    if (val!=0) {
-                       if (val < 0) {
-                         predictor_coef_table[predictor_num]++;
-                         val=-val;
-                       } else {
-                         predictor_coef_table[predictor_num]--;
-                       }
-                       error_val -= ((val >> predictor_quantitization) * (4 - predictor_num));
-                    }                      
-                    predictor_num--;
-                }
+            case 4:
+                alac_fir_adapt_4_arm(buffer_out, end, predictor_coef_table,
+                                     packed);
+                return;
+            case 5:
+                alac_fir_adapt_5_arm(buffer_out, end, predictor_coef_table,
+                                     packed);
+                return;
+            case 6:
+                alac_fir_adapt_6_arm(buffer_out, end, predictor_coef_table,
+                                     packed);
+                return;
+            case 7:
+                alac_fir_adapt_7_arm(buffer_out, end, predictor_coef_table,
+                                     packed);
+                return;
+            case 8:
+                alac_fir_adapt_8_arm(buffer_out, end, predictor_coef_table,
+                                     packed);
+                return;
             }
-            else if (error_val < 0)
-            {
-                int predictor_num = 4 - 1;
-
-                while (predictor_num >= 0 && error_val < 0)
-                {
-                    int val = buffer_out[0] - buffer_out[4 - predictor_num];
-
-                    if (val != 0) {
-                      if (val > 0) {
-                        predictor_coef_table[predictor_num]++;
-                        val=-val; /* neg value */
-                      } else {
-                        predictor_coef_table[predictor_num]--;
-                      }
-                      error_val -= ((val >> predictor_quantitization) * (4 - predictor_num));
-                    }
-                    predictor_num--;
-                }
-            }
-
-            buffer_out++;
         }
-        return;
+#else
+        switch (predictor_coef_num)
+        {
+        case 4:
+            fir_adapt_4(error_buffer, buffer_out, output_size,
+                        readsamplesize, predictor_coef_table,
+                        predictor_quantitization);
+            return;
+        case 5:
+            fir_adapt_5(error_buffer, buffer_out, output_size,
+                        readsamplesize, predictor_coef_table,
+                        predictor_quantitization);
+            return;
+        case 6:
+            fir_adapt_6(error_buffer, buffer_out, output_size,
+                        readsamplesize, predictor_coef_table,
+                        predictor_quantitization);
+            return;
+        case 7:
+            fir_adapt_7(error_buffer, buffer_out, output_size,
+                        readsamplesize, predictor_coef_table,
+                        predictor_quantitization);
+            return;
+        case 8:
+            fir_adapt_8(error_buffer, buffer_out, output_size,
+                        readsamplesize, predictor_coef_table,
+                        predictor_quantitization);
+            return;
+        }
+#endif
     }
-
-    /* optimised case: 8 */
-    if (predictor_coef_num == 8)
-    {
-        for (i = 8 + 1;
-             i < output_size;
-             i++)
-        {
-            int sum;
-            int outval;
-            int error_val = error_buffer[i];
-
-            sum = (buffer_out[8] - buffer_out[0]) * predictor_coef_table[0]
-                + (buffer_out[7] - buffer_out[0]) * predictor_coef_table[1]
-                + (buffer_out[6] - buffer_out[0]) * predictor_coef_table[2]
-                + (buffer_out[5] - buffer_out[0]) * predictor_coef_table[3]
-                + (buffer_out[4] - buffer_out[0]) * predictor_coef_table[4]
-                + (buffer_out[3] - buffer_out[0]) * predictor_coef_table[5]
-                + (buffer_out[2] - buffer_out[0]) * predictor_coef_table[6]
-                + (buffer_out[1] - buffer_out[0]) * predictor_coef_table[7];
-
-            outval = (1 << (predictor_quantitization-1)) + sum;
-            outval = outval >> predictor_quantitization;
-            outval = outval + buffer_out[0] + error_val;
-            outval = SIGN_EXTENDED32(outval, readsamplesize);
-
-            buffer_out[8+1] = outval;
-
-            if (error_val > 0)
-            {
-                int predictor_num = 8 - 1;
-
-                while (predictor_num >= 0 && error_val > 0)
-                {
-                    int val = buffer_out[0] - buffer_out[8 - predictor_num];
-
-                    if (val!=0) {
-                       if (val < 0) {
-                         predictor_coef_table[predictor_num]++;
-                         val=-val;
-                       } else {
-                         predictor_coef_table[predictor_num]--;
-                       }
-                       error_val -= ((val >> predictor_quantitization) * (8 - predictor_num));
-                    }                      
-                    predictor_num--;
-                }
-            }
-            else if (error_val < 0)
-            {
-                int predictor_num = 8 - 1;
-
-                while (predictor_num >= 0 && error_val < 0)
-                {
-                    int val = buffer_out[0] - buffer_out[8 - predictor_num];
-                    if (val != 0) {
-                      if (val > 0) {
-                        predictor_coef_table[predictor_num]++;
-                        val=-val; /* neg value */
-                      } else {
-                        predictor_coef_table[predictor_num]--;
-                      }
-                      error_val -= ((val >> predictor_quantitization) * (8 - predictor_num));
-                    }
-                    predictor_num--;
-                }
-            }
-
-            buffer_out++;
-        }
-        return;
-    } 
 
     /* general case */
     if (predictor_coef_num > 0)
@@ -621,15 +902,15 @@ static void deinterlace_16(int32_t* buffer0,
 
 static void deinterlace_24(int32_t *buffer0, int32_t *buffer1,
                            int uncompressed_bytes,
-                           int32_t *uncompressed_bytes_buffer0,
-                           int32_t *uncompressed_bytes_buffer1,
+                           uint16_t *uncompressed_bytes_buffer0,
+                           uint16_t *uncompressed_bytes_buffer1,
                            int numsamples,
                            uint8_t interlacing_shift,
                            uint8_t interlacing_leftweight) ICODE_ATTR_ALAC;
 static void deinterlace_24(int32_t *buffer0, int32_t *buffer1,
                            int uncompressed_bytes,
-                           int32_t *uncompressed_bytes_buffer0,
-                           int32_t *uncompressed_bytes_buffer1,
+                           uint16_t *uncompressed_bytes_buffer0,
+                           uint16_t *uncompressed_bytes_buffer1,
                            int numsamples,
                            uint8_t interlacing_shift,
                            uint8_t interlacing_leftweight)
@@ -647,10 +928,10 @@ static void deinterlace_24(int32_t *buffer0, int32_t *buffer1,
             midright = buffer0[i];
             difference = buffer1[i];
             
-            buffer0[i] = ((midright - ((difference * interlacing_leftweight)
-                            >> interlacing_shift)) + difference) << SCALE24;
-            buffer1[i] = (midright - ((difference * interlacing_leftweight) 
-                            >> interlacing_shift)) << SCALE24;
+            buffer0[i] = (midright - ((difference * interlacing_leftweight)
+                            >> interlacing_shift)) + difference;
+            buffer1[i] = midright - ((difference * interlacing_leftweight)
+                            >> interlacing_shift);
             
             if (uncompressed_bytes)
             {
@@ -662,6 +943,8 @@ static void deinterlace_24(int32_t *buffer0, int32_t *buffer1,
                 buffer1[i] |= uncompressed_bytes_buffer1[i] & mask;
             }
 
+            buffer0[i] = buffer0[i] << SCALE24;
+            buffer1[i] = buffer1[i] << SCALE24;
         }
         
         return;
@@ -721,6 +1004,9 @@ static inline int decode_frame_mono(
          * as a 32bit integer */
         outputsamples = readbits(alac, 32);
     }
+    /* the output buffers hold ALAC_BLOCKSIZE */
+    if (outputsamples < 0 || outputsamples > ALAC_BLOCKSIZE)
+        return -1;
 
     readsamplesize = infosamplesize - (uncompressed_bytes * 8);
 
@@ -753,8 +1039,7 @@ static inline int decode_frame_mono(
             int i;
             for (i = 0; i < outputsamples; i++)
             {
-                outputbuffer[0][i] = readbits(alac, uncompressed_bytes * 8);
-                outputbuffer[1][i] = outputbuffer[0][i];
+                shift_buffer[0][i] = readbits(alac, uncompressed_bytes * 8);
             }
         }
 
@@ -854,7 +1139,7 @@ static inline int decode_frame_mono(
                 uint32_t mask;
                 sample = sample << (uncompressed_bytes * 8);
                 mask = ~(0xFFFFFFFF << (uncompressed_bytes * 8));
-                sample |= outputbuffer[0][i] & mask;
+                sample |= shift_buffer[0][i] & mask;
             }
             
             outputbuffer[0][i] = sample << SCALE24;
@@ -908,6 +1193,9 @@ static inline int decode_frame_stereo(
          * as a 32bit integer */
         outputsamples = readbits(alac, 32);
     }
+    /* the output buffers hold ALAC_BLOCKSIZE */
+    if (outputsamples < 0 || outputsamples > ALAC_BLOCKSIZE)
+        return -1;
 
     readsamplesize = infosamplesize - (uncompressed_bytes * 8) + 1;
 
@@ -961,8 +1249,8 @@ static inline int decode_frame_stereo(
             int i;
             for (i = 0; i < outputsamples; i++)
             {
-                outputbuffer[0][i] = readbits(alac, uncompressed_bytes * 8);
-                outputbuffer[1][i] = readbits(alac, uncompressed_bytes * 8);
+                shift_buffer[0][i] = readbits(alac, uncompressed_bytes * 8);
+                shift_buffer[1][i] = readbits(alac, uncompressed_bytes * 8);
             }
         }
 
@@ -1084,8 +1372,8 @@ static inline int decode_frame_stereo(
         deinterlace_24(outputbuffer[0],
                        outputbuffer[1],
                        uncompressed_bytes,
-                       outputbuffer[0],
-                       outputbuffer[1],
+                       shift_buffer[0],
+                       shift_buffer[1],
                        outputsamples,
                        interlacing_shift,
                        interlacing_leftweight);            
@@ -1109,6 +1397,11 @@ int alac_decode_frame(alac_file *alac,
     int channels;
     int outputsamples;
     unsigned char *input_buffer_start;
+
+    /* the rice limit sizes reads and shifts in the entropy decoder;
+     * encoders write 14 */
+    if (alac->setinfo_rice_kmodifier < 1 || alac->setinfo_rice_kmodifier > 25)
+        return -1;
 
     /* setup the stream */
     alac->input_buffer = inbuffer;

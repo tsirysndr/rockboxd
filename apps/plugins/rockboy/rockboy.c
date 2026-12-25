@@ -209,6 +209,16 @@ static void setoptions (void)
         options.SELECT  = BUTTON_SELECT;
         options.MENU    = BUTTON_MENU;
 
+#elif CONFIG_KEYPAD == CREATIVEZVM_PAD
+        options.UP      = BUTTON_UP;
+        options.DOWN    = BUTTON_DOWN;
+
+        options.A       = BUTTON_CUSTOM;
+        options.B       = BUTTON_PLAY;
+        options.START   = BUTTON_BACK;
+        options.SELECT  = BUTTON_SELECT;
+        options.MENU    = BUTTON_MENU;
+
 #elif CONFIG_KEYPAD == CREATIVE_ZENXFI3_PAD
         options.UP      = BUTTON_UP;
         options.DOWN    = BUTTON_DOWN;
@@ -382,7 +392,7 @@ static void setoptions (void)
 #elif CONFIG_KEYPAD == CREATIVE_ZENXFI2_PAD
         options.MENU    = BUTTON_POWER;
 
-#elif CONFIG_KEYPAD == AGPTEK_ROCKER_PAD
+#elif (CONFIG_KEYPAD == AGPTEK_ROCKER_PAD) || (CONFIG_KEYPAD == IRIVER_E150_PAD)
         options.UP     = BUTTON_UP;
         options.DOWN   = BUTTON_DOWN;
         options.LEFT   = BUTTON_LEFT;

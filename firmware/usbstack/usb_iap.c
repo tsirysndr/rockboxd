@@ -40,7 +40,8 @@
 
 struct usb_class_driver_ep_allocation usb_iap_ep_allocs[2] = {
     /* uac input */
-    {.type = USB_ENDPOINT_XFER_ISOC, .dir = DIR_IN, .optional = false, .mps = 1024},
+    {.type = USB_ENDPOINT_XFER_ISOC, .dir = DIR_IN, .optional = false,
+     .mps = AS_PACKET_SIZE},
     /* hid input */
     {.type = USB_ENDPOINT_XFER_INT, .dir = DIR_IN, .optional = false, .mps = 64},
 };
@@ -233,7 +234,7 @@ static const uint8_t ipod_hid_report_hs[] = {
 
     OUTPUT_REPORT(0x0D, 0x05),
     OUTPUT_REPORT(0x0E, 0x09),
-    OUTPUT_REPORT(0x1F, 0x0D),
+    OUTPUT_REPORT(0x0F, 0x0D),
     OUTPUT_REPORT(0x10, 0x11),
     OUTPUT_REPORT(0x11, 0x19),
     OUTPUT_REPORT(0x12, 0x31),
@@ -303,6 +304,30 @@ static enum charge_state_type last_charge_state;
 static uint8_t                last_battery_level;
 static int8_t                 last_minute;
 static int8_t                 last_hold_switch_state;
+static uint32_t               last_track_index;
+
+/* Track changes initiated by Rockbox (rather than the accessory) also need
+ * an iAP notification. Poll in the USB thread to avoid locking the iAP
+ * context from a playback callback. */
+static void usb_iap_notify_track_change(struct IAPContext* ctx) {
+    struct IAPPlatformPlayStatus status;
+    if(!iap_platform_get_play_status(ctx, &status))
+        return;
+
+    if(status.state == IAPIPodStatePlayStatus_PlaybackStopped) {
+        last_track_index = (uint32_t)-1;
+        return;
+    }
+
+    /* The playlist may not have a valid current track during transitions. */
+    if(status.track_index >= status.track_count)
+        return;
+
+    if(status.track_index != last_track_index) {
+        last_track_index = status.track_index;
+        iap_notify_track_playback_index(ctx, status.track_index);
+    }
+}
 
 enum Notify {
     Notify_Tick,
@@ -373,6 +398,7 @@ static int usb_iap_init_connection(void) {
     last_charge_state      = -1;
     last_minute            = -1;
     last_hold_switch_state = -1;
+    last_track_index       = (uint32_t)-1;
 
     iap_debug_reset_timestamp();
 
@@ -654,6 +680,7 @@ static void usb_iap_notify_event(intptr_t data) {
         }
 #endif
 
+        usb_iap_notify_track_change(ctx);
         check_act(iap_periodic_tick(ctx), );
         _iap_release_ctx();
     } break;

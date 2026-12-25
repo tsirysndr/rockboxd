@@ -44,7 +44,7 @@ typedef long skinoffset_t;
 #define SKINOFFSETTOPTR(base, offset) \
     ({ void *__p = ((offset) < 0 ? NULL : ((void*)&base[offset])); __p; })
 #define PTRTOSKINOFFSET(base, pointer) \
-    ((pointer) ? ((void*)pointer-(void*)base) : -1)
+    ((pointer) ? ((void*)pointer-(void*)base) : INVALID_OFFSET)
 /* Use this macro when declaring a variable to self-document the code.
  * type is the actual type being pointed to (i.e OFFSETTYPE(char*) foo )
  *
@@ -53,10 +53,14 @@ typedef long skinoffset_t;
  */
 #define OFFSETTYPE(type) skinoffset_t
 #define OFFSETTYPE_OFFSET
+/* true if a parse function's result, as stored with skin_buffer_to_offset(),
+   is NULL: it failed */
+#define SKIN_PARSE_FAILED(stored) ((stored) < 0)
 #else
 #define SKINOFFSETTOPTR(base, offset) offset
 #define PTRTOSKINOFFSET(base, pointer) pointer
 #define OFFSETTYPE(type) type
+#define SKIN_PARSE_FAILED(stored) ((stored) == NULL)
 #endif
 
 /********************************************************************
@@ -91,7 +95,9 @@ enum skin_errorcode
     SEPARATOR_EXPECTED,
     CLOSE_EXPECTED,
     MULTILINE_EXPECTED,
-    GOT_CALLBACK_ERROR
+    GOT_CALLBACK_ERROR,
+    NESTED_TOO_DEEP,
+    DEPTH_LIMIT_EXCEEDED
 };
 
 /* Holds a tag parameter, either numeric or text */
@@ -170,6 +176,34 @@ struct skin_element* skin_parse(const char* document,
 #else
 struct skin_element* skin_parse(const char* document);
 #endif
+
+/* Nesting limits.
+ *
+ * Parsing and drawing recurse once per level of nesting (conditionals and
+ * tags taking code arguments; else-if chain links don't count), and stacks
+ * are small. A skin may nest SKIN_MAX_DEPTH levels deep and no deeper, on
+ * every build, so that a theme behaves the same on every player: deeper
+ * skins are rejected, by checkwps too. The simulator, which has no such
+ * stack, loads them but warns.
+ *
+ * The SKIN_*_STACK_RESERVE values are the stack that must be left before
+ * going one level deeper: if a firmware change ever makes the stack too
+ * small for SKIN_MAX_DEPTH levels, the skin is rejected (or a branch left
+ * undrawn) instead of the stack overflowing. */
+#define SKIN_MAX_DEPTH 16
+#if defined(ROCKBOX) && !defined(__PCTOOL__)
+/* parsing: the deepest tag callback needs about 700 bytes */
+#define SKIN_PARSE_STACK_RESERVE 1536
+/* skipping over a tag (skip_tag() recurses on its own) */
+#define SKIN_SKIP_STACK_RESERVE 1024
+/* drawing: text, images and token values at the bottom */
+#define SKIN_RENDER_STACK_RESERVE 1536
+/* evaluating %if(), whose arguments nest */
+#define SKIN_IF_TAG_STACK_RESERVE 1024
+#endif
+
+/* How deeply the last skin_parse() nested */
+int skin_parse_max_depth(void);
 /* Memory management functions */
 char* skin_alloc_string(int length);
 

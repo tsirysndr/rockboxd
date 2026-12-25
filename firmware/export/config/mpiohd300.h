@@ -8,7 +8,7 @@
 #define MODEL_NAME   "MPIO HD300"
 
 /* define this if you use an ATA controller */
-#define CONFIG_STORAGE STORAGE_ATA
+#define CONFIG_STORAGE STORAGE(0, ATA)
 #define HAVE_LBA48
 #define ATA_SWAP_WORDS
 
@@ -160,7 +160,6 @@
 
 #define BOOTFILE_EXT "mpio"
 #define BOOTFILE "rockbox." BOOTFILE_EXT
-#define BOOTDIR "/.rockbox"
 
 #define BOOTLOADER_ENTRYPOINT  0x001F0000
 #define FLASH_RAMIMAGE_ENTRY   0x00001000

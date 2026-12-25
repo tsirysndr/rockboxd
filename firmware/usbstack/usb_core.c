@@ -74,7 +74,7 @@
 #include "ocotp-imx233.h"
 #elif defined(SANSA_CONNECT)
 #include "cryptomem-sansaconnect.h"
-#elif (CONFIG_STORAGE & STORAGE_ATA)
+#elif CONFIG_STORAGE_HAS(ATA)
 #include "ata.h"
 #endif
 
@@ -175,6 +175,20 @@ static int usb_charging_mode = USB_CHARGING_DISABLE;
 static int usb_charging_current_requested = 500;
 static struct timeout usb_no_host_timeout;
 static bool usb_no_host = false;
+
+#ifdef HAVE_USB_CHARGER_DETECTION
+static volatile bool usb_charger_host_seen;
+
+/* IRQ-safe: only latch the state and queue a thread-context budget update. */
+static void usb_charger_host_activity(void)
+{
+    if (!usb_charger_host_seen)
+    {
+        usb_charger_host_seen = true;
+        usb_charger_update();
+    }
+}
+#endif
 
 static int usb_no_host_callback(struct timeout *tmo)
 {
@@ -376,7 +390,7 @@ static void set_serial_descriptor(void)
         device_descriptor.iSerialNumber = 0;
     }
 }
-#elif (CONFIG_STORAGE & STORAGE_ATA)
+#elif CONFIG_STORAGE_HAS(ATA)
 /* If we don't know the device serial number, use the one
  * from the disk */
 static void set_serial_descriptor(void)
@@ -422,7 +436,7 @@ static void set_serial_descriptor(void)
         usb_string_iSerial.bLength = 2 + 2 * (1 + length * 2);
     }
 }
-#elif (CONFIG_STORAGE & STORAGE_RAMDISK)
+#elif CONFIG_STORAGE_HAS(RAMDISK)
 /* This "serial number" isn't unique, but it should never actually
    appear in non-testing use */
 static void set_serial_descriptor(void)
@@ -448,6 +462,9 @@ void usb_core_init(void)
     if (initialized)
         return;
 
+#ifdef HAVE_USB_CHARGER_DETECTION
+    usb_charger_host_seen = false;
+#endif
     usb_drv_init();
 
     /* class driver init functions should be safe to call even if the driver
@@ -469,6 +486,9 @@ void usb_core_init(void)
 #ifdef HAVE_USB_CHARGING_ENABLE
     usb_no_host = false;
     timeout_register(&usb_no_host_timeout, usb_no_host_callback, HZ*10, 0);
+#ifdef HAVE_USB_CHARGER_DETECTION
+    usb_charger_update();
+#endif
 #endif
     logf("usb_core_init() finished");
 }
@@ -482,6 +502,10 @@ void usb_core_exit(void)
     }
     usb_state = DEFAULT;
 #ifdef HAVE_USB_CHARGING_ENABLE
+#ifdef HAVE_USB_CHARGER_DETECTION
+    timeout_cancel(&usb_no_host_timeout);
+    usb_charger_host_seen = false;
+#endif
     usb_no_host = false;
     usb_charging_maxcurrent_change(usb_charging_maxcurrent());
 #endif
@@ -578,8 +602,10 @@ int usb_drv_batch_stop(void)
     return 0;
 }
 
-static void batch_xfer_complete(void) {
-    if(batch_stopped) {
+static void batch_xfer_complete(int status) {
+    /* a failed transfer was cancelled (e.g. by SET_CONFIGURATION), and the
+     * endpoint is about to be torn down, so do not queue another one */
+    if(batch_stopped || status != 0) {
         return;
     }
     batch_get_and_send();
@@ -734,13 +760,18 @@ static void control_request_handler_drivers(struct usb_ctrlrequest* req, uint8_t
                 (req->bRequestType & USB_TYPE_MASK) == USB_TYPE_STANDARD) {
             if(req->bRequest == USB_REQ_SET_INTERFACE) {
                 logf("usb_core: SET INTERFACE 0x%x 0x%x", req->wValue, req->wIndex);
-                if(driver->set_interface && driver->set_interface(req->wIndex, req->wValue) >= 0) {
+                /* A driver without set_interface has only alternate
+                 * setting 0, which a host may still select (Windows does
+                 * through SELECT_INTERFACE). */
+                if(driver->set_interface ?
+                   driver->set_interface(req->wIndex, req->wValue) >= 0 :
+                   req->wValue == 0) {
                     usb_core_control_response(USB_CONTROL_ACK, NULL, 0);
                     handled = true;
                 }
                 break;
             } else if(req->bRequest == USB_REQ_GET_INTERFACE) {
-                int alt = -1;
+                int alt = 0;    /* the only one, without get_interface */
                 logf("usb_core: GET INTERFACE 0x%x", req->wIndex);
 
                 if(driver->get_interface)
@@ -885,7 +916,7 @@ static void usb_core_set_address(uint8_t address)
     usb_state = ADDRESS;
 }
 
-#if !defined(HAVE_PRIORITY_SCHEDULING)
+#if !defined(HAVE_PRIORITY_SCHEDULING) || defined(BOOTLOADER)
 #define thread_set_priority(...)
 #define thread_get_priority(...)
 #endif /* HAVE_PRIORITY_SCHEDULING */
@@ -1179,6 +1210,9 @@ static void do_bus_reset(void) {
 /* called by usb_drv_int() */
 void usb_core_bus_reset(void)
 {
+#ifdef HAVE_USB_CHARGER_DETECTION
+    usb_charger_host_activity();
+#endif
     logf("usb_core: bus reset");
     if(bus_reset_pending) {
         return;
@@ -1205,7 +1239,11 @@ static void signal_xfer_complete(int ep, struct usb_ctrlrequest* req, int status
 
 static void process_setup_request(struct usb_ctrlrequest* req) {
     control_cancelled = false;
-    set_ep0_state(req->bRequestType & USB_DIR_IN ? EP0_HANDLING_TX_CONTROL : EP0_HANDLING_RX_CONTROL);
+    /* With no data stage the status stage is IN whatever the direction bit
+     * says (USB 2.0 8.5.3), so a zero-length IN request is handled as a
+     * no-data OUT one. */
+    set_ep0_state((req->bRequestType & USB_DIR_IN) && req->wLength ?
+                  EP0_HANDLING_TX_CONTROL : EP0_HANDLING_RX_CONTROL);
 
     if(ep0_state == EP0_HANDLING_TX_CONTROL || req->wLength == 0) {
         signal_xfer_complete(EP_CONTROL | USB_DIR_IN, req, 0, 0);
@@ -1242,7 +1280,7 @@ void usb_core_transfer_complete(int ep, int dir, int status, int length) {
 #ifdef USB_BATCH_NON_NATIVE
     /* batch api */
     if(batch_ep != 0 && (ep | dir) == batch_ep) {
-        batch_xfer_complete();
+        batch_xfer_complete(status);
         return;
     }
 #endif
@@ -1346,6 +1384,9 @@ void usb_core_control_cancelled(void)
 }
 
 void usb_core_setup_received(struct usb_ctrlrequest* req) {
+#ifdef HAVE_USB_CHARGER_DETECTION
+    usb_charger_host_activity();
+#endif
     if(bus_reset_pending) {
         logf("usb_core: bus resetting tick=%lu", current_tick);
         return;
@@ -1392,24 +1433,25 @@ void usb_core_control_response(enum usb_control_response response, const void* d
 
     switch(ep0_state) {
     case EP0_HANDLING_TX_CONTROL:
-        if(size == 0) {
-            /* non-data control-in */
-            set_ep0_state(EP0_EXPECT_TX_STATUS_COMP);
-            usb_drv_recv_nonblocking(EP_CONTROL, NULL, 0);
-        } else {
-            /* control-in data phase */
-            set_ep0_state(EP0_EXPECT_TX_DATA_STATUS_COMP);
-            /* prepare for a status packet before sending data.
-             * note that it is driver and host-dependent that which completion
-             * of the following two commands is notified first. */
-            usb_drv_recv_nonblocking(EP_CONTROL, NULL, 0);
-            /* send data packets */
-            usb_drv_send_nonblocking(EP_CONTROL, (void*)data, size);
-        }
+        /* A device never sends more than the host asked for (USB 2.0 9.3.5);
+         * a class driver's descriptor may be longer. */
+        if(size > handling_request.wLength)
+            size = handling_request.wLength;
+        /* control-in data phase. wLength is not 0 here, so the host reads a
+         * data stage even when there is nothing to send: an empty reply is
+         * an empty packet. */
+        set_ep0_state(EP0_EXPECT_TX_DATA_STATUS_COMP);
+        /* prepare for a status packet before sending data.
+         * note that it is driver and host-dependent that which completion
+         * of the following two commands is notified first. */
+        usb_drv_recv_nonblocking(EP_CONTROL, NULL, 0);
+        /* send data packets */
+        usb_drv_send_nonblocking(EP_CONTROL, (void*)data, size);
         break;
     case EP0_HANDLING_RX_CONTROL:
-        if(size == 0) {
-            /* non-data control-out */
+        if(size == 0 || handling_request.wLength == 0) {
+            /* non-data control-out, or control-in with wLength 0, whose
+             * handler may still offer data: there is no data stage */
             set_ep0_state(EP0_EXPECT_RX_STATUS_COMP);
             /* send status packet*/
             usb_drv_send_nonblocking(EP_CONTROL, NULL, 0);
@@ -1451,8 +1493,25 @@ int usb_charging_maxcurrent(void)
         return 100;
     if (usb_state == CONFIGURED)
         return usb_charging_current_requested;
+#ifdef HAVE_USB_CHARGER_DETECTION
+    /* A recognized charger signature, until a host resets the bus or sends
+     * a request. */
+    if (!usb_charger_host_seen)
+    {
+        int detected_ma = usb_drv_charger_current();
+        if (detected_ma > 0)
+            return detected_ma;
+    }
+#endif
     if (usb_charging_mode == USB_CHARGING_FORCE && usb_no_host)
         return 500;
     return 100;
 }
+
+#ifdef HAVE_USB_CHARGER_DETECTION
+int usb_core_host_current(void)
+{
+    return usb_state == CONFIGURED ? usb_charging_current_requested : -1;
+}
+#endif
 #endif

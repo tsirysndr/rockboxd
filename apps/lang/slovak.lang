@@ -1668,16 +1668,16 @@
 </phrase>
 <phrase>
   id: LANG_CUESHEET_ENABLE
-  desc: cuesheet support option
+  desc: deprecated
   user: core
   <source>
-    *: "Cuesheet Support"
+    *: ""
   </source>
   <dest>
-    *: "Podpora hárkov stôp (cuesheet)"
+    *: ""
   </dest>
   <voice>
-    *: "Podpora hárkov stôp (cuesheet)"
+    *: ""
   </voice>
 </phrase>
 <phrase>
@@ -3471,7 +3471,7 @@
   <source>
     *: none
     rtc: "ON = Set"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "PLAY = Set"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "PLAY = Set"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECT = Set"
     iriverh100,iriverh120,iriverh300: "NAVI = Set"
     mpiohd300: "ENTER = Set"
@@ -3481,7 +3481,7 @@
   <dest>
     *: none
     rtc: "ON = Nastaviť"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "PLAY = Nastaviť"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "PLAY = Nastaviť"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECT = Nastaviť"
     iriverh100,iriverh120,iriverh300: "NAVI = Nastaviť"
     mpiohd300: "ENTER = Nastaviť"
@@ -3499,7 +3499,7 @@
   <source>
     *: none
     rtc: "OFF = Revert"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "BACK = Revert"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "BACK = Revert"
     gigabeatfx,mrobe500: "POWER = Revert"
     gogearsa9200: "LEFT = Revert"
     iaudiom5,iaudiox5: "RECORD = Revert"
@@ -3513,7 +3513,7 @@
   <dest>
     *: none
     rtc: "OFF = Vrátiť"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "BACK = Vrátiť"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "BACK = Vrátiť"
     gigabeatfx,mrobe500: "POWER = Vrátiť"
     gogearsa9200: "LEFT = Vrátiť"
     iaudiom5,iaudiox5: "RECORD = Vrátiť"
@@ -14392,7 +14392,7 @@
   user: core
   <source>
     *: "Press LEFT to cancel."
-    android,hifietma*: "Press BACK to cancel."
+    android,hifietma*,zenvision: "Press BACK to cancel."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Press POWER to cancel."
     ihifi760,ihifi960: "Double tap RETURN to cancel."
     ihifi770,ihifi770c,ihifi800: "Press HOME to cancel."
@@ -14408,7 +14408,7 @@
   <dest>
     *: "Stlačte LEFT pre zrušenie"
     android: "Stlačte späť pre zrušenie"
-    hifietma*: "Stlačte BACK pre zrušenie"
+    hifietma*,zenvision: "Stlačte BACK pre zrušenie"
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Stlačte POWER pre zrušenie"
     ihifi760,ihifi960: "Poklepte RETURN pre zrušenie"
     ihifi770,ihifi770c,ihifi800: "Stlačte HOME pre zrušenie"
@@ -14424,7 +14424,7 @@
   <voice>
     *: "Stlačte LEFT pre zrušenie"
     android: "Stlačte späť pre zrušenie"
-    hifietma*: "Stlačte BACK pre zrušenie"
+    hifietma*,zenvision: "Stlačte BACK pre zrušenie"
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Stlačte POWER pre zrušenie"
     ihifi760,ihifi960: "Poklepte RETURN pre zrušenie"
     ihifi770,ihifi770c,ihifi800: "Stlačte HOME pre zrušenie"
@@ -15900,20 +15900,6 @@
   </voice>
 </phrase>
 <phrase>
-  id: LANG_WPS
-  desc: in Settings
-  user: core
-  <source>
-    *: "What's Playing Screen"
-  </source>
-  <dest>
-    *: "Obrazovka teraz hrá"
-  </dest>
-  <voice>
-    *: "Obrazovka teraz hrá"
-  </voice>
-</phrase>
-<phrase>
   id: LANG_DEFAULT_BROWSER
   desc: deprecated
   user: core
@@ -17227,5 +17213,50 @@
   <voice>
     *: none
     recording_remote: "Téma obrazovky diaľkového nahrávania"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TAGNAVI_EDIT_MENUS
+  desc: Database menu, opens the menu editor
+  user: core
+  <source>
+    *: "Edit Menus"
+  </source>
+  <dest>
+    *: "Upraviť ponuky"
+  </dest>
+  <voice>
+    *: "Upraviť ponuky"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_EQUALIZER_OPTIMIZER
+  desc: in the equalizer settings menu, runs the EQ Optimizer plugin
+  user: core
+  <source>
+    *: "EQ Optimizer"
+  </source>
+  <dest>
+    *: "Optimalizátor EKV"
+  </dest>
+  <voice>
+    *: "Optimalizátor ekvalizéra"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_H264_HARDWARE_VIDEO_SIDE
+  desc: in the h264_player menu
+  user: core
+  <source>
+    *: none
+    ipod6g,ipodnano4g: "Click wheel side"
+  </source>
+  <dest>
+    *: none
+    ipod6g,ipodnano4g: "Strana kolieska"
+  </dest>
+  <voice>
+    *: none
+    ipod6g,ipodnano4g: "Strana kolieska"
   </voice>
 </phrase>

@@ -48,7 +48,8 @@
 /* define this if you have a flash memory storage */
 #define HAVE_FLASH_STORAGE
 
-#define CONFIG_STORAGE (STORAGE_SD | STORAGE_NAND)
+#define CONFIG_STORAGE (STORAGE(0, SD) | STORAGE(1, NAND))
+#define SDMMC_HOST_NUM_SD_CONTROLLERS 1
 
 #define CONFIG_NAND NAND_RK27XX
 #define CONFIG_RK27XX_FTL RK27XX_FTL_SCHEME_B
@@ -179,4 +180,3 @@
 #define RKW_FORMAT
 #define BOOTFILE_EXT "rkw"
 #define BOOTFILE "rockbox." BOOTFILE_EXT
-#define BOOTDIR "/.rockbox"

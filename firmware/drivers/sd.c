@@ -31,7 +31,8 @@ void sd_spindown(int seconds)
     (void)seconds;
 }
 
-#ifdef STORAGE_GET_INFO
+/* sdmmc_host has its own, which knows the window of the card */
+#if defined(STORAGE_GET_INFO) && !defined(HAVE_SDMMC_HOST)
 void sd_get_info(IF_MD(int drive,) struct storage_info *info)
 {
 #ifndef HAVE_MULTIDRIVE
@@ -43,7 +44,7 @@ void sd_get_info(IF_MD(int drive,) struct storage_info *info)
     info->sector_size=card->blocksize;
     info->num_sectors=card->numblocks;
     info->vendor="Rockbox";
-#if CONFIG_STORAGE == STORAGE_SD
+#if CONFIG_STORAGE == STORAGE(0, SD)
     info->product = (drive==0) ? "Internal Storage" : "SD Card Slot";
 #else   /* Internal storage is not SD */
     info->product = "SD Card Slot";

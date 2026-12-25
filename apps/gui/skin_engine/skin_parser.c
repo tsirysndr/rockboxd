@@ -572,7 +572,6 @@ static int parse_listitemviewport(struct skin_element *element,
                                   struct wps_token *token,
                                   struct wps_data *wps_data)
 {
-#ifndef __PCTOOL__
     struct skin_tag_parameter *param;
     struct listitem_viewport_cfg *cfg = skin_buffer_alloc(sizeof(*cfg));
     if (!cfg)
@@ -595,10 +594,6 @@ static int parse_listitemviewport(struct skin_element *element,
         !strcmp(get_param_text(element, 3), "tile"))
         cfg->tile = true;
     token->value.data = PTRTOSKINOFFSET(skin_buffer, (void*)cfg);
-#endif
-    (void)element;
-    (void)token;
-    (void)wps_data;
     return 0;
 }
 
@@ -1261,7 +1256,9 @@ static int parse_progressbar_tag(struct skin_element* element,
             img->display = -1;
             img->using_preloaded_icons = false;
             img->buflib_handle = -1;
+            img->is_9_segment = false;
             img->loaded = false;
+            img->dither = false;
             struct skin_token_list *item = new_skin_token_list_item(NULL, img);
             if (!item)
                 return WPS_ERROR_INVALID_PARAM;
@@ -1700,7 +1697,6 @@ static const struct touchaction touchactions[] = {
 static int touchregion_setup_setting(struct skin_element *element, int param_no,
                                      struct touchregion *region)
 {
-#ifndef __PCTOOL__
     int p = param_no;
     char *name = get_param_text(element, p++);
     const struct settings_list *setting = find_setting_by_cfgname(name);
@@ -1754,8 +1750,6 @@ static int touchregion_setup_setting(struct skin_element *element, int param_no,
         }
     }
     return p-param_no;
-#endif /* __PCTOOL__ */
-    return 0;
 }
 
 static int parse_touchregion(struct skin_element *element,
@@ -2316,11 +2310,10 @@ static int convert_viewport(struct wps_data *data, struct skin_element* element)
     skin_vp->start_gradient.text = global_settings.lst_color;
 #endif
 
-
     struct skin_tag_parameter *param = get_param(element, 0);
     if (element->params_count == 0) /* default viewport */
     {
-        if (data->tree < 0) /* first viewport in the skin */
+        if (data->tree == INVALID_OFFSET) /* first viewport in the skin */
             data->tree = PTRTOSKINOFFSET(skin_buffer, element);
         skin_vp->label = VP_DEFAULT_LABEL;
         return CALLBACK_OK;
@@ -2719,6 +2712,7 @@ bool skin_data_load(enum skinnable_screens skin, enum screen_type screen,
     /* parse the skin source */
     skin_buffer_init(skin_buffer, buffersize);
     struct skin_element *tree = skin_parse(wps_buffer, skin_element_callback, wps_data);
+    wps_data->max_depth = skin_parse_max_depth();
     wps_data->tree = PTRTOSKINOFFSET(skin_buffer, tree);
     if (!SKINOFFSETTOPTR(skin_buffer, wps_data->tree)) {
 #ifdef DEBUG_SKIN_ENGINE
@@ -2728,6 +2722,19 @@ bool skin_data_load(enum skinnable_screens skin, enum screen_type screen,
         skin_data_reset(wps_data);
         return false;
     }
+#ifdef SIMULATOR
+    /* players reject this skin, see SKIN_MAX_DEPTH: tell the theme author */
+    if (skin_parse_max_depth() > SKIN_MAX_DEPTH)
+    {
+        const char *name = isfile ? strrchr(buf, '/') : NULL;
+        name = name ? name + 1 : (isfile ? buf : "skin");
+        DEBUGF("%s nests %d levels deep, players reject skins nested more"
+               " than %d levels deep\n", name, skin_parse_max_depth(),
+               SKIN_MAX_DEPTH);
+        splashf(4*HZ, "%s nests %d levels deep: players allow %d and won't"
+                " load it", name, skin_parse_max_depth(), SKIN_MAX_DEPTH);
+    }
+#endif
 
     char bmpdir[MAX_PATH];
     if (isfile)
@@ -2768,7 +2775,7 @@ bool skin_data_load(enum skinnable_screens skin, enum screen_type screen,
         stats->tree_size = skin_buffer_usage();
     }
 #else
-    wps_data->wps_loaded = wps_data->tree >= 0;
+    wps_data->wps_loaded = (wps_data->tree != INVALID_OFFSET);
 #endif
 
 #ifdef HAVE_TOUCHSCREEN

@@ -5,7 +5,7 @@
  *   Jukebox    |    |   (  <_> )  \___|    < | \_\ (  <_> > <  <
  *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
  *                     \/            \/     \/    \/            \/
- * $Id$
+ *
  *
  * Copyright (C) 2006 Dan Everton
  *
@@ -29,6 +29,8 @@
 #include "lcd-target.h"
 
 #include "sys_display.h"
+#include "appevents.h"
+#include "events.h"
 #include "sys_kernel_hook.h"
 
 /*#define LOGF_ENABLE*/
@@ -42,8 +44,6 @@ extern struct frame_buffer_t lcd_framebuffer_default;
 
 void lcd_update_rect(int x, int y, int width, int height)
 {
-    fb_data *src;
-
     if (x + width > LCD_WIDTH)
         width = LCD_WIDTH - x; /* Clip right */
     if (x < 0)
@@ -58,17 +58,13 @@ void lcd_update_rect(int x, int y, int width, int height)
     if (height <= 0)
         return; /* nothing left to do */
 
-    src = FBADDR(x,y);
-
-    sys_blit_surface_rect(src, x, y, width, height);
-    sys_flip_screen();
+    sys_update_rect(FBADDR(0,0), x, y, width, height);
 }
 
 void lcd_update(void)
 {
     /* update a full screen rect */
-    sys_blit_surface(FBADDR(0,0));
-    sys_flip_screen();
+    sys_update(FBADDR(0,0));
 }
 
 void lcd_init_device(void)
@@ -109,6 +105,7 @@ void lcd_enable(bool on)
     {
         sys_display_enable();
         lcd_on = true;
+        send_event(LCD_EVENT_ACTIVATION, NULL);
     }
 }
 #endif

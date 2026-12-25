@@ -175,23 +175,40 @@
 #define CLKCON0_SDR_DISABLE_BIT (1 << 31)
 #if CONFIG_CPU == S5L8720
 #define CLKCON0_UNK30_BIT       (1 << 30)
+/* EFI clock id 0 clears this before a CPU divisor write and leaves it
+ * clear. Bits 30:25 of CLKCON0 move during that write and are the
+ * completion flag. */
+#define CLKCON0_CPU_DIV_BIT     (1 << 15)
+#define CLKCON0_CPU_DIV_BUSY    0x7e000000u
 #endif
 
 /* CPU/AHB/APB real_divisor =
-   xDIV_EN_BIT ? 2*(reg_value+1) : 1 */
+   xDIV_EN_BIT ? 2*(reg_value+1) : 1
+   On the S5L8702 the 5-bit value is bits 4:0 of each byte and the
+   enable is bit 6. EFI on the S5L8720 shifts the value up by one
+   (bits 5:1); the enable stays at bit 6. The low byte is a third
+   bus divisor there (EFI clock 18), not the 8702 HCLK/PCLK ratio. */
+#if CONFIG_CPU == S5L8720
+#define CLKCON1_CDIV_POS        25
+#define CLKCON1_HDIV_POS        17
+#define CLKCON1_PDIV_POS        9
+#define CLKCON1_LDIV_POS        1
+#define CLKCON1_LDIV_EN_BIT     (1 << 6)
+#else
 #define CLKCON1_CDIV_POS        24
+#define CLKCON1_HDIV_POS        16
+#define CLKCON1_PDIV_POS        8
+#endif
 #define CLKCON1_CDIV_MSK        0x1f
 #define CLKCON1_CDIV_EN_BIT     (1 << 30)
 
-#define CLKCON1_HDIV_POS        16
 #define CLKCON1_HDIV_MSK        0x1f
 #define CLKCON1_HDIV_EN_BIT     (1 << 22)
 
-#define CLKCON1_PDIV_POS        8
 #define CLKCON1_PDIV_MSK        0x1f
 #define CLKCON1_PDIV_EN_BIT     (1 << 14)
 
-/* AHB/APB ratio: must be written when HDIV and/or PDIV
+/* S5L8702 AHB/APB ratio: must be written when HDIV and/or PDIV
    are modified, real_ratio = reg_value + 1 */
 #define CLKCON1_HPRAT_POS       0
 #define CLKCON1_HPRAT_MSK       0x3f
@@ -404,7 +421,11 @@
 
 
 /* PWRCON3 - 15 gates (96..110) */
+#define CLOCKGATE_H264      98
+#define CLOCKGATE_MPEG4     99
+#define CLOCKGATE_SCALER2D  100
 #define CLOCKGATE_UNK104    104     // it is used by peicore, related to 0x3880_0000
+#define CLOCKGATE_CLCD      105
 #define CLOCKGATE_UNK14_2   107
 
 // #define CLOCKGATE_UNK109    109      // it hangs if we disable it
@@ -433,6 +454,8 @@
 #define CLOCKGATE_SPI2_2    143
 
 #define CLOCKGATE_LCD_2     144     // TBC
+
+#define CLOCKGATE_H264_2    146
 
 // #define CLOCKGATE_UNK145    145
 
@@ -870,8 +893,9 @@
 #define FMC_BASE 0x3C200000
 #elif CONFIG_CPU==S5L8701
 #define FMC_BASE 0x39400000
-#elif CONFIG_CPU==S5L8702
-/* The first of two controllers; the BootROM addresses the second at +0x400 */
+#elif CONFIG_CPU==S5L8702 || CONFIG_CPU==S5L8720
+/* The first of two controllers; the BootROM addresses the second at +0x400.
+ * S5L8720 uses the same FMI aperture. */
 #define FMC_BASE 0x38a00000
 #endif
 
@@ -1684,6 +1708,250 @@ Information for them was gathered solely by reverse-engineering Apple's firmware
 #define VPU_CONFIG      VPU_REG(0x118)
 #endif
 
+/* H.264 slice decoder - S5L8720
+ *
+ * Software parses the parameter sets and slice headers through the
+ * block's bit reader; the hardware decodes slice_data() from the current
+ * bit position into frame stores named by address slots, and raises
+ * IRQ_H264 at the end of every slice. */
+#if CONFIG_CPU == S5L8720
+#define H264_BASE           0x38f00000
+#define H264_REG(off)       (*((REG32_PTR_T)(H264_BASE + (off))))
+
+/* Reference lists: entry = Cslot << 8 | Yslot, inverse map indexed by
+ * frame store luma slot (list 0 position) */
+#define H264_INVMAP(i)      H264_REG(0x000 + 4 * (i))
+#define H264_REFLIST(l, i)  H264_REG(0x100 + 0x80 * (l) + 4 * (i))
+/* Temporal direct DistScaleFactor per list 0 entry (12 bits) */
+#define H264_DIST_SCALE(i)  H264_REG(0x200 + 4 * (i))
+/* Prediction weights: packed weight | offset << 8 (luma), two such pairs
+ * (chroma), or four implicit list 0 weights; flags mark a weight of 128 */
+#define H264_WEIGHT(i)      H264_REG(0x400 + 4 * (i))
+#define H264_WEIGHT_FLAGS(i) H264_REG(0x3400 + 4 * (i))
+/* Scaling lists in raster order: 8x8 intra and inter, six 4x4 lists */
+#define H264_SCALE8(l, i)   H264_REG(0x2800 + 0x100 * (l) + 4 * (i))
+#define H264_SCALE4(l, i)   H264_REG(0x2a00 + 0x40 * (l) + 4 * (i))
+
+#define H264_START          H264_REG(0x1000)    /* 1 = decode slice data */
+#define H264_RESET          H264_REG(0x1004)
+#define H264_FIELD_PIC      H264_REG(0x1008)
+#define H264_TOP_FIELD      H264_REG(0x100c)    /* !bottom_field_flag */
+#define H264_DIRECT_SPATIAL H264_REG(0x1010)
+#define H264_MBAFF          H264_REG(0x1014)
+#define H264_CONSTR_INTRA   H264_REG(0x1018)
+#define H264_NAL_REF        H264_REG(0x101c)    /* nal_ref_idc != 0 */
+#define H264_CABAC          H264_REG(0x1020)
+#define H264_CHROMA_QP      H264_REG(0x1024)    /* cb | cr << 5 */
+#define H264_SLICE_QP       H264_REG(0x1028)
+#define H264_SLICE_TYPE     H264_REG(0x102c)    /* 0 P, 1 B, 2 I */
+#define H264_WIDTH_MBS      H264_REG(0x1030)
+#define H264_HEIGHT_MBS     H264_REG(0x1034)
+#define H264_FIRST_MB_Y     H264_REG(0x1038)
+#define H264_FIRST_MB_X     H264_REG(0x103c)
+#define H264_NUM_REF_L0     H264_REG(0x1040)    /* active - 1 */
+#define H264_NUM_REF_L1     H264_REG(0x1044)
+#define H264_COLOC          H264_REG(0x1048)
+#define H264_WEIGHTED_PRED  H264_REG(0x104c)
+#define H264_WEIGHTED_BIPRED H264_REG(0x1050)
+#define H264_LUMA_LOG2WD    H264_REG(0x1054)
+#define H264_CHROMA_LOG2WD  H264_REG(0x1058)
+#define H264_DBF_IDC        H264_REG(0x105c)
+#define H264_DBF_ALPHA      H264_REG(0x1060)    /* 2 * offset_div2 */
+#define H264_DBF_BETA       H264_REG(0x1064)
+#define H264_MV_SLOTS       H264_REG(0x1068)    /* cur | coloc<<8 | w1<<16 | w2<<24 */
+#define H264_OUT_SLOTS      H264_REG(0x106c)    /* Yslot | Cslot << 8 */
+#define H264_STATUS         H264_REG(0x1074)    /* write back to clear */
+#define H264_EG_MODE        H264_REG(0x1078)
+#define H264_EG_RESULT      H264_REG(0x107c)
+#define H264_IRQ_ACK        H264_REG(0x10c0)
+#define H264_IRQ_EN         H264_REG(0x10c4)
+#define H264_CABAC_IDC      H264_REG(0x10cc)
+#define H264_ERR_MASK       H264_REG(0x10d0)
+#define H264_FORMAT         H264_REG(0x10d4)    /* high | chroma_format_idc << 1
+                                                   | transform_8x8 << 3 */
+#define H264_ALT_CTRL       H264_REG(0x10d8)
+#define H264_POSTFILTER     H264_REG(0x10e0)
+#define H264_ALT_SLOTS      H264_REG(0x10e4)
+
+/* Address slots: physical address >> 10 */
+#define H264_SLOT(n)        H264_REG(0x1200 + 4 * (n))
+#define H264_SLOT_BITSTREAM 0       /* low 22 bits only */
+#define H264_SLOT_WORK0     1       /* 64 KiB */
+#define H264_SLOT_WORK1     2       /* 128 KiB */
+#define H264_SLOT_Y(i)      (3 + (i))
+#define H264_SLOT_C(i)      (23 + (i))
+#define H264_SLOT_MV(i)     (43 + (i))
+#define H264_FRAME_STORES   20
+
+/* Bit reader: reading H264_BITS(n) consumes n bits (n = 32 at 0x1400) */
+#define H264_BITS(n)        H264_REG(0x1400 + 4 * ((n) & 31))
+#define H264_BITS_PEEK      H264_REG(0x1480)    /* next 32 bits, kept */
+#define H264_BITS_STATE     H264_REG(0x1508)    /* bit 13: over 32 bits left */
+
+#define H264_NAL_START      H264_REG(0x1600)
+#define H264_NAL_HDR        H264_REG(0x1628)
+#define H264_DMA_CTRL       H264_REG(0x1804)
+#define H264_DMA_SLOT       H264_REG(0x1808)
+#define H264_DMA_START      H264_REG(0x180c)    /* offset in first KiB */
+#define H264_DMA_END        H264_REG(0x1810)
+#define H264_DMA_CFG0       H264_REG(0x1814)
+#define H264_DMA_CFG1       H264_REG(0x1818)
+
+#define H264_RESET_BUSY         (1 << 0)
+#define H264_RESET_ALL          0x7ff
+#define H264_RESET_CORE         0x3e0
+#define H264_RESET_NAL          0xc
+
+#define H264_STATUS_DONE        (1 << 0)
+#define H264_STATUS_ERRORS      0xfe    /* VLC, mb/sub-mb type, cbp,
+                                           intra mode, delta QP, timeout */
+
+#define H264_EG_UE              1
+#define H264_EG_SE              3
+#define H264_EG_READY           (1 << 7)
+#define H264_EG_LONG            (1 << 6)
+
+#define H264_NAL_FOUND          (1 << 8)
+#define H264_NAL_SEARCH         0x801
+
+#define H264_BITS_MORE          (1 << 13)
+
+/* Video engine select: bit 0 set for H.264 */
+#define VDEC_SELECT         (*((REG32_PTR_T)(0x3e000004)))
+
+/* MPEG-4 Part 2 VOP decoder - S5L8720
+ *
+ * Software parses the VOL and VOP headers; the hardware fetches the
+ * macroblock data of one VOP by DMA, decodes it into the current frame
+ * store (luma plane, interleaved chroma plane) with motion compensation
+ * from the reference store, and raises IRQ_MPEG4 when the VOP is done.
+ * The status registers are write-1-to-clear. */
+#define MP4D_BASE           0x39600000
+#define MP4D_REG(off)       (*((REG32_PTR_T)(MP4D_BASE + (off))))
+
+#define MP4D_STATUS         MP4D_REG(0x00)      /* b6: DMA unit, b8: VLD */
+#define MP4D_IRQ_MASK       MP4D_REG(0x04)
+#define MP4D_CTRL           MP4D_REG(0x0c)
+#define MP4D_CONFIG         MP4D_REG(0x10)      /* see MP4D_CONFIG_* */
+#define MP4D_CTRL_1C        MP4D_REG(0x1c)
+#define MP4D_CTRL_2C        MP4D_REG(0x2c)
+
+#define MP4D_VLD_STATUS     MP4D_REG(0x10000)
+#define MP4D_VLD_IRQ_MASK   MP4D_REG(0x10004)
+#define MP4D_VLD_START      MP4D_REG(0x1000c)   /* MP4D_VLD_GO decodes */
+#define MP4D_VOP_PARAMS     MP4D_REG(0x10010)   /* see MP4D_VOP_* */
+#define MP4D_VOP_QUANT      MP4D_REG(0x10014)
+#define MP4D_VLD_1C         MP4D_REG(0x1001c)
+#define MP4D_VLD_34         MP4D_REG(0x10034)
+#define MP4D_VOP_TIME       MP4D_REG(0x1009c)   /* see MP4D_TIME_* */
+#define MP4D_VLD_A0         MP4D_REG(0x100a0)
+#define MP4D_VLD_A4         MP4D_REG(0x100a4)
+#define MP4D_VLD_A8         MP4D_REG(0x100a8)
+
+/* Reading MP4D_SKIP_BYTE skips 8 bitstream bits, MP4D_SKIP_BIT one */
+#define MP4D_SKIP_BIT       MP4D_REG(0x30004)
+#define MP4D_SKIP_BYTE      MP4D_REG(0x30020)
+#define MP4D_BLK_STATUS     MP4D_REG(0x30100)
+#define MP4D_BLK_IRQ_MASK   MP4D_REG(0x30104)
+#define MP4D_BLK_110        MP4D_REG(0x30110)
+
+/* Quantiser matrices, one coefficient per word in raster order */
+#define MP4D_INTRA_QMAT(i)  MP4D_REG(0x41200 + 4 * (i))
+#define MP4D_INTER_QMAT(i)  MP4D_REG(0x41300 + 4 * (i))
+#define MP4D_QUANT_MODE     MP4D_REG(0x41804)   /* quant_type << 8 | 0x20 */
+
+#define MP4D_MC_STATUS      MP4D_REG(0x50000)
+#define MP4D_MC_ROUNDING    MP4D_REG(0x50010)   /* 0xc02 | rounding << 2 */
+
+#define MP4D_DMA_STATUS     MP4D_REG(0x60000)   /* b1: VOP done */
+#define MP4D_DMA_IRQ_MASK   MP4D_REG(0x60004)
+#define MP4D_DMA_START      MP4D_REG(0x6000c)   /* 3 starts the fetch */
+#define MP4D_DMA_10         MP4D_REG(0x60010)
+#define MP4D_BS_START       MP4D_REG(0x60018)   /* physical byte address */
+#define MP4D_BS_END         MP4D_REG(0x6001c)
+#define MP4D_BS_BUF_START   MP4D_REG(0x60020)
+#define MP4D_BS_BUF_END     MP4D_REG(0x60024)
+#define MP4D_REF_Y          MP4D_REG(0x6002c)   /* physical addresses */
+#define MP4D_REF_Y_HI       MP4D_REG(0x60030)
+#define MP4D_REF_C          MP4D_REG(0x60034)
+#define MP4D_REF_C_HI       MP4D_REG(0x60038)
+#define MP4D_CUR_Y          MP4D_REG(0x6003c)
+#define MP4D_CUR_Y_HI       MP4D_REG(0x60040)
+#define MP4D_CUR_C          MP4D_REG(0x60044)
+#define MP4D_CUR_C_HI       MP4D_REG(0x60048)
+#define MP4D_GEOMETRY       MP4D_REG(0x6006c)   /* mb_width << 16 | mb_height */
+#define MP4D_DMA_78         MP4D_REG(0x60078)
+#define MP4D_DMA_7C         MP4D_REG(0x6007c)
+#define MP4D_DMA_80         MP4D_REG(0x60080)
+
+#define MP4D_STATUS_DMA     (1 << 6)
+#define MP4D_STATUS_VLD     (1 << 8)
+#define MP4D_STATUS_BLK     (1 << 1)
+#define MP4D_DMA_DONE       (1 << 1)
+#define MP4D_VLD_GO         0xc
+#define MP4D_CONFIG_ENABLE  (1u << 31)
+
+/* MP4D_VOP_PARAMS fields */
+#define MP4D_VOP_QPEL           17
+#define MP4D_VOP_DC_THR         11
+#define MP4D_VOP_FCODE_B        5
+#define MP4D_VOP_FCODE_F        2
+/* MP4D_VOP_TIME fields: time_increment, bits of the macroblock count,
+ * bits of time_increment */
+#define MP4D_TIME_INC           8
+#define MP4D_TIME_MB_BITS       4
+
+/* Interrupt latch for VIC1 sources, 1 << (irq - 32): Apple's firmware
+ * sets the MPEG-4 source in VIC1EDGEENABLE and clears it in VIC1EDGECLEAR
+ * from its handler */
+#define VIC1EDGEENABLE      (*((REG32_PTR_T)(0x38e02004)))
+#define VIC1EDGECLEAR       (*((REG32_PTR_T)(0x38e0200c)))
+#endif
+/* 2-D scaler - S5L8720
+ *
+ * Memory to memory: reads a source rectangle (semi-planar YUV or RGB),
+ * scales it with separable polyphase filters (8 horizontal, 4 vertical
+ * taps, 9 half phases of 10-bit taps summing to 128, one bank for each of
+ * two filter units), converts colour with a 3x3 matrix of 12-bit
+ * coefficients (512 = 1.0) and writes the destination rectangle. */
+#if CONFIG_CPU == S5L8720
+#define SCALER2D_BASE       0x39000000
+#define SCALER2D_REG(off)   (*((REG32_PTR_T)(SCALER2D_BASE + (off))))
+
+#define SCALER2D_STATUS     SCALER2D_REG(0x00)  /* b0: idle, b1: busy */
+#define SCALER2D_CTRL       SCALER2D_REG(0x04)  /* see SCALER2D_CTRL_* */
+#define SCALER2D_IRQ_EN     SCALER2D_REG(0x08)  /* b0 */
+#define SCALER2D_IRQ_STAT   SCALER2D_REG(0x0c)  /* b0, write 1 to clear */
+#define SCALER2D_SRC_FMT    SCALER2D_REG(0x10)  /* b2:0 SCALER2D_FMT_* */
+#define SCALER2D_SRC_ADDR0  SCALER2D_REG(0x14)  /* Y or RGB plane */
+#define SCALER2D_SRC_ADDR1  SCALER2D_REG(0x18)  /* CbCr plane */
+#define SCALER2D_SRC_STRIDE SCALER2D_REG(0x1c)  /* plane 1 << 16 | plane 0 */
+#define SCALER2D_SRC_POS    SCALER2D_REG(0x20)  /* x << 16 | y */
+#define SCALER2D_SRC_SIZE   SCALER2D_REG(0x24)  /* w << 16 | h, 13 bits */
+#define SCALER2D_DST_FMT    SCALER2D_REG(0x30)
+#define SCALER2D_DST_ADDR0  SCALER2D_REG(0x34)
+#define SCALER2D_DST_ADDR1  SCALER2D_REG(0x38)
+#define SCALER2D_DST_STRIDE SCALER2D_REG(0x3c)
+#define SCALER2D_DST_SIZE   SCALER2D_REG(0x40)  /* w << 16 | h */
+#define SCALER2D_HRATIO     SCALER2D_REG(0x50)  /* src/dst, 16.16 */
+#define SCALER2D_VRATIO     SCALER2D_REG(0x54)
+/* Filter banks: 8-tap horizontal (9 phases of 4 words), then 4-tap
+ * vertical (9 phases of 2 words); word = tap 2k << 16 | tap 2k + 1 */
+#define SCALER2D_BANK0      0x060
+#define SCALER2D_BANK1      0x140
+#define SCALER2D_VTAPS_OFF  0x090
+#define SCALER2D_CSC(i)     SCALER2D_REG(0x220 + 4 * (i))   /* row major */
+
+#define SCALER2D_CTRL_START (1 << 0)
+#define SCALER2D_CTRL_B8    (1 << 8)    /* unidentified, 0 in iPod OS */
+#define SCALER2D_CTRL_B9    (1 << 9)    /* set with the BT.601 video matrix */
+
+#define SCALER2D_FMT_YUV420 0           /* Y plane + interleaved CbCr */
+#define SCALER2D_FMT_YUV422 2
+#define SCALER2D_FMT_RGB565 4
+#define SCALER2D_FMT_RGB888 6           /* 32 bits per pixel */
+#endif
+
 /* Hardware AES crypto unit - S5L8701+ */
 #if CONFIG_CPU==S5L8701
 #define AES_BASE 0x39800000
@@ -1781,6 +2049,7 @@ Information for them was gathered solely by reverse-engineering Apple's firmware
 #define ORSTCON     (*((REG32_PTR_T)(PHYBASE + 0x08)))
 #define OPHYUNK3    (*((REG32_PTR_T)(PHYBASE + 0x18)))
 #define OPHYUNK1    (*((REG32_PTR_T)(PHYBASE + 0x1c)))
+#define OPHYSTAT    (*((REG32_PTR_T)(PHYBASE + 0x28)))  /* S5L8720 */
 #define OPHYUNK2    (*((REG32_PTR_T)(PHYBASE + 0x44)))
 #endif
 
@@ -2020,6 +2289,11 @@ Information for them was gathered solely by reverse-engineering Apple's firmware
 #define IRQ_UART3       IRQ_UART(3)
 #define IRQ_UART4       IRQ_UART(4)    /* obsolete/not implemented on s5l8702 ??? */
 #define IRQ_ATA         29
+#if CONFIG_CPU == S5L8720
+#define IRQ_H264        35
+#define IRQ_MPEG4       45
+#define IRQ_SCALER2D    37
+#endif
 #define IRQ_SECBOOT     36
 #define IRQ_AES         39
 #define IRQ_SHA         40
@@ -2058,11 +2332,20 @@ Information for them was gathered solely by reverse-engineering Apple's firmware
  *
  * EIC_GROUP0..6 are connected to EINT6..0 of the VIC.
  */
+#if CONFIG_CPU == S5L8720
+/* 5 groups: GPIO 0..7 = group 0 bits 2..9, then 32 GPIOs per group in
+ * order; groups 0..4 raise VIC sources 33, 32, 31, 3 and 2 */
+#define EIC_N_GROUPS    5
+#define EIC_GROUP(n)    ((n) < 8 ? 0 : 1 + (((n) - 8) >> 5))
+#define EIC_INDEX(n)    ((n) < 8 ? (n) + 2 : ((n) - 8) & 0x1f)
+#define EIC_IRQ(g)      ((g) < 3 ? IRQ_EXT6 - (g) : IRQ_EXT3 + 3 - (g))
+#else
 #define EIC_N_GROUPS    7
 
 /* get EIC group and bit for a given GPIO port */
 #define EIC_GROUP(n)    (6 - ((n) >> 5))
 #define EIC_INDEX(n)    ((0x18 - ((n) & 0x18)) | ((n) & 0x7))
+#endif
 
 /* SoC EINTs uses these 'gpio' numbers */
 #define GPIO_EINT_USB       0xd8
@@ -2162,5 +2445,7 @@ Information for them was gathered solely by reverse-engineering Apple's firmware
 #define ALVTSTAT        (*((REG32_PTR_T)(SYSALV_BASE + 0x7c)))
 
 #endif /* CONFIG_CPU == S5L8702 */
+
+#define HAVE_DBG_PORTS
 
 #endif /* __S5L87XX_H__ */

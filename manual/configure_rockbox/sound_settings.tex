@@ -336,7 +336,14 @@ change to customise your listening experience.
 
   \note{A maximum of 10 EQ bands are possible on most devices, but using more
         than are required will waste battery and introduce additional rounding
-        noise.  For best results, use the fewest number of bands required.}
+        noise.  For best results, use the fewest number of bands required.
+        The \setting{EQ Optimizer} plugin, which can be started from this
+        menu or from \setting{Plugins $\rightarrow$ Applications}, can be
+        used to reduce
+        the CPU usage of complex EQ settings.  It finds settings with fewer
+        bands that closely match the frequency response of the current EQ,
+        plots the original and new curves, and can apply the new settings.
+        See \reference{ref:eq_optimizer}.}
 
   Rockbox's parametric EQ is composed of up to ten EQ bands consisting of any combination of three different filter types:
 
@@ -432,6 +439,7 @@ change to customise your listening experience.
           ,SANSA_CLIP_PAD,SANSA_FUZEPLUS_PAD,SAMSUNG_YH92X_PAD,SAMSUNG_YH820_PAD%
           ,AIGO_EROSQ_PAD,RG_NANO_PAD}{\ButtonUp}
       \opt{IRIVER_H10_PAD,MPIO_HD200_PAD,MPIO_HD300_PAD}{\ButtonRew}
+      \opt{XDUOO_X3_PAD}{\ButtonPrev}
       \opt{touchscreen}{\ActionStdPrev}
           &
       \opt{HAVEREMOTEKEYMAP}{
@@ -439,7 +447,6 @@ change to customise your listening experience.
           \opt{GIGABEAT_RC_PAD}{\ButtonRCVolUp}
           \opt{IAUDIO_RC_PAD}{\ButtonRCUp}
           &}
-      \opt{XDUOO_X3_PAD}{\ButtonPrev}
       Moves to the previous EQ band.
           \\
       %
@@ -449,6 +456,7 @@ change to customise your listening experience.
           ,SANSA_CLIP_PAD,SANSA_FUZEPLUS_PAD,SAMSUNG_YH92X_PAD,SAMSUNG_YH820_PAD%
           ,AIGO_EROSQ_PAD,RG_NANO_PAD}{\ButtonDown}
       \opt{IRIVER_H10_PAD,MPIO_HD200_PAD,MPIO_HD300_PAD}{\ButtonFF}
+      \opt{XDUOO_X3_PAD}{\ButtonNext}
       \opt{touchscreen}{\ActionStdNext}
           &
       \opt{HAVEREMOTEKEYMAP}{
@@ -456,7 +464,6 @@ change to customise your listening experience.
           \opt{GIGABEAT_RC_PAD}{\ButtonRCVolDown}
           \opt{IAUDIO_RC_PAD}{\ButtonRCDown}
           &}
-      \opt{XDUOO_X3_PAD}{\ButtonNext}
       Moves to the next EQ band.
           \\
       %
@@ -491,6 +498,7 @@ change to customise your listening experience.
       \opt{SANSA_FUZEPLUS_PAD,AIGO_EROSQ_PAD}{\ButtonBack}
       \opt{SAMSUNG_YH92X_PAD,SAMSUNG_YH820_PAD}{\ButtonPlay}
       \opt{RG_NANO_PAD}{\ButtonB}
+      \opt{XDUOO_X3_PAD}{\ButtonHome}
       \opt{touchscreen}{\TouchTopLeft
           \opt{COWON_D2_PAD}{/ \ButtonPower}}
           &
@@ -499,7 +507,6 @@ change to customise your listening experience.
           \opt{GIGABEAT_RC_PAD}{\ButtonRCDsp}
           \opt{IAUDIO_RC_PAD}{\ButtonRCRec}
           &}
-      \opt{XDUOO_X3_PAD}{\ButtonHome}
       Exits the graphic EQ screen.
           \\
     \end{btnmap}
@@ -536,6 +543,10 @@ operation of a parametric EQ may wish to use the presets instead of trying to
 configure the EQ, or use the presets for designing their own custom EQ
 settings.
 
+\item[EQ Optimizer.]
+Starts the \setting{EQ Optimizer} plugin, which finds EQ settings with fewer
+bands that closely match the current ones.  See \reference{ref:eq_optimizer}.
+
 \end{description}
 
 \section{Dithering}
@@ -554,7 +565,11 @@ time-varying noise heard when not performing dithering.
 
 After dithering, noise shaping is performed. This basically just pushes the
 dithering noise to the parts of the frequency spectrum humans cannot hear so
-easily. In Rockbox' case, some of the noise is pushed up to above 10~kHz.
+easily. In Rockbox' case, some of the noise is pushed up to above 10~kHz,
+and the audible noise is about 5~dB lower than when simply discarding the
+surplus bits. \opt{play_frequency}{When the playback \setting{Frequency} is
+88.2~kHz or higher, most of the noise is instead pushed above 20~kHz, where it
+cannot be heard, and the audible noise is about 12~dB lower.}
 
 This setting will be put to its best use when listening to dynamic music with
 frequently occuring quiet parts, classical music being a typical example. It is
@@ -562,7 +577,8 @@ worth noting that the effects of dithering and noise shaping are very subtle,
 and not easily noticable.
 
 Rockbox uses highpass triangular distribution noise as the dithering noise
-source, and a third order noise shaper.
+source, and a second order noise shaper\opt{play_frequency}{, or a fourth
+order one at 88.2~kHz and above}.
 
 \opt{pitchscreen}{%
 \section{Timestretch}

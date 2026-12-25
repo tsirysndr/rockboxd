@@ -3823,7 +3823,7 @@
   <source>
     *: none
     rtc: "OFF = Revert"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "BACK = Revert"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "BACK = Revert"
     gigabeatfx,mrobe500: "POWER = Revert"
     gogearsa9200: "LEFT = Revert"
     iaudiom5,iaudiox5: "RECORD = Revert"
@@ -8170,7 +8170,7 @@
   <source>
     *: none
     rtc: "ON = Set"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "PLAY = Set"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "PLAY = Set"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECT = Set"
     iriverh100,iriverh120,iriverh300: "NAVI = Set"
     mpiohd300: "ENTER = Set"
@@ -14853,7 +14853,7 @@
   user: core
   <source>
     *: "Press LEFT to cancel."
-    android,hifietma*: "Press BACK to cancel."
+    android,hifietma*,zenvision: "Press BACK to cancel."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Press POWER to cancel."
     ihifi760,ihifi960: "Double tap RETURN to cancel."
     ihifi770,ihifi770c,ihifi800: "Press HOME to cancel."
@@ -14868,7 +14868,7 @@
   </source>
   <dest>
     *: "Trykk VENSTRE for å avbryta."
-    android,hifietma*: "Trykk TILBAKE for å avbryta."
+    android,hifietma*,zenvision: "Trykk TILBAKE for å avbryta."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Trykk PÅ for å avbryta."
     ihifi760,ihifi960: "Dobbeltrykk TILBAKE for å avbryta."
     ihifi770,ihifi770c,ihifi800: "Trykk HEIM for å avbryta."
@@ -14883,7 +14883,7 @@
   </dest>
   <voice>
     *: "Trykk VENSTRE for å avbryta."
-    android,hifietma*: "Trykk TILBAKE for å avbryta."
+    android,hifietma*,zenvision: "Trykk TILBAKE for å avbryta."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Trykk PÅ for å avbryta."
     ihifi760,ihifi960: "Dobbeltrykk TILBAKE for å avbryta."
     ihifi770,ihifi770c,ihifi800: "Trykk HEIM for å avbryta."

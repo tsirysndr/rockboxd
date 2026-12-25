@@ -14,7 +14,7 @@
 #define MODEL_NUMBER 21
 
 /* define this if you use an ATA controller */
-#define CONFIG_STORAGE STORAGE_ATA
+#define CONFIG_STORAGE STORAGE(0, ATA)
 
 /* For the Gigabeat S, we mount the second partition */
 #define CONFIG_DEFAULT_PARTNUM 1
@@ -59,11 +59,9 @@
 /* Define this to enable morse code input */
 #define HAVE_MORSE_INPUT
 
-
-
-
 /* define this if you have a real-time clock */
 #define CONFIG_RTC RTC_MC13783
+#define HAVE_RTC_IRQ
 
 /* Define if the device can wake from an RTC alarm */
 #define HAVE_RTC_ALARM
@@ -252,7 +250,6 @@
 
 #define BOOTFILE_EXT "gigabeat"
 #define BOOTFILE "rockbox." BOOTFILE_EXT
-#define BOOTDIR "/.rockbox"
 
 /* Define this if a programmable hotkey is mapped */
 #define HAVE_HOTKEY

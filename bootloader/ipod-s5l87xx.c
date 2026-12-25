@@ -45,7 +45,7 @@
 #include "version.h"
 #include "powermgmt.h"
 #include "usb.h"
-#ifdef IPOD_NANO3G
+#if defined(IPOD_NANO3G) || defined(IPOD_NANO4G)
 #include "nand-target.h"
 #endif
 #ifdef NAND_CHECK
@@ -95,6 +95,13 @@ extern int line;
 static void usb_mode(void)
 {
     int button;
+
+#if defined(MAX_VIRT_SECTOR_SIZE) && defined(DEFAULT_VIRT_SECTOR_SIZE)
+#ifdef HAVE_MULTIDRIVE
+    for (int i = 0 ; i < NUM_DRIVES ; i++)
+#endif
+        disk_set_sector_multiplier(IF_MD(i,) DEFAULT_VIRT_SECTOR_SIZE/SECTOR_SIZE);
+#endif
 
     verbose = true;
 
@@ -292,7 +299,7 @@ void fatal_error(int err)
             break;
     }
 
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
     if (ide_powered())
         ata_sleepnow(); /* Immediately spindown the disk. */
 #endif
@@ -306,7 +313,7 @@ void fatal_error(int err)
     }
 }
 
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
 extern unsigned short battery_level_disksafe;
 static void battery_trap(void)
 {
@@ -367,7 +374,7 @@ static void battery_trap(void)
     lcd_set_foreground(LCD_WHITE);
     printf("Battery status ok: %d mV            ", vbat);
 }
-#endif /* CONFIG_STORAGE & STORAGE_ATA */
+#endif /* CONFIG_STORAGE_HAS(ATA) */
 #endif /* S5L87XX_DEVELOPMENT_BOOTLOADER */
 
 static int launch_onb(int clkdiv)
@@ -974,7 +981,8 @@ void main(void)
 #endif
 
     /* Configure I2C0 */
-    i2c_preinit(0);
+    if (i2c_preinit(0))
+        while (1);
 
     if (pmu_is_hibernated()) {
         rc = launch_onb(1); /* 27/2 = 13.5 MHz. */
@@ -1070,7 +1078,7 @@ void main(void)
 
 #ifndef S5L87XX_DEVELOPMENT_BOOTLOADER
     if (rc == 0) {
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
         /* Wait until there is enought power to spin-up HDD */
         battery_trap();
 #endif
@@ -1104,6 +1112,14 @@ void main(void)
 #endif
         if (rc != 0) {
             printf("Storage error: %d", rc);
+#ifdef IPOD_NANO4G
+            printf("NAND %08lx x %u", (unsigned long)nand_chip_id(),
+                   nand_get_bank_count());
+            if (rc == NAND_ERR_UNKNOWN)
+                printf("unknown NAND chip");
+            else if (rc <= NAND_ERR_FTL)
+                printf("FTL mount error: %d", rc - NAND_ERR_FTL);
+#endif
             fatal_error(ERR_STORAGE);
         }
 
@@ -1132,7 +1148,7 @@ void main(void)
                 storage_get_info(0, &sinfo);
                 if (sinfo.num_sectors < (1 << 28) || lba48 || btn & BUTTON_LEFT) {
                     printf("Executing OF...");
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
                     ata_sleepnow();
 #endif
                     rc = kernel_launch_onb();
@@ -1143,7 +1159,7 @@ void main(void)
             }
 #else
             printf("Executing OF...");
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
             ata_sleepnow();
 #endif
             rc = kernel_launch_onb();
@@ -1159,18 +1175,19 @@ void main(void)
 #ifdef HAVE_BOOTLOADER_USB_MODE
     /* Enter USB mode if SELECT+RIGHT are pressed */
     if (button_read_device() == (BUTTON_SELECT|BUTTON_RIGHT)) {
-#if defined(MAX_VIRT_SECTOR_SIZE) && defined(DEFAULT_VIRT_SECTOR_SIZE)
-#ifdef HAVE_MULTIDRIVE
-            for (int i = 0 ; i < NUM_DRIVES ; i++)
-#endif
-                disk_set_sector_multiplier(IF_MD(i,) DEFAULT_VIRT_SECTOR_SIZE/SECTOR_SIZE);
-#endif
         usb_mode();
     }
 #endif
 
     rc = disk_mount_all();
     if (rc <= 0) {
+        struct partinfo pinfo;
+        disk_partinfo(0, &pinfo);
+        if (pinfo.type == PARTITION_TYPE_MACPOD) {
+            printf("MacPod detected\n");
+            fatal_error(ERR_RB);
+        }
+
 #ifdef STORAGE_GET_INFO
         struct storage_info sinfo;
         storage_get_info(0, &sinfo);
@@ -1180,7 +1197,6 @@ void main(void)
         printf("id: '%s' s:%u", sinfo.product, sinfo.sector_size);
 #endif
 #endif
-        struct partinfo pinfo;
         printf("No partition found");
         for (int i = 0 ; i < NUM_VOLUMES ; i++) {
             disk_partinfo(i, &pinfo);
@@ -1188,12 +1204,6 @@ void main(void)
                 printf("P%d T%02x S%llx",
                        i, pinfo.type, (unsigned long long)pinfo.size);
         }
-#if defined(IPOD_NANO3G) && defined(DEFAULT_VIRT_SECTOR_SIZE)
-        /* Nothing mounted: show USB hosts Apple's 4096-byte sectors, which
-         * its partition table counts in */
-        disk_set_sector_multiplier(IF_MD(0,)
-                                   DEFAULT_VIRT_SECTOR_SIZE / SECTOR_SIZE);
-#endif
         fatal_error(ERR_RB);
     }
 

@@ -1677,16 +1677,16 @@
 </phrase>
 <phrase>
   id: LANG_CUESHEET_ENABLE
-  desc: cuesheet support option
+  desc: deprecated
   user: core
   <source>
-    *: "Cuesheet Support"
+    *: ""
   </source>
   <dest>
-    *: "Obsługa plików CUE"
+    *: ""
   </dest>
   <voice>
-    *: "Obsługa plików ce u e"
+    *: ""
   </voice>
 </phrase>
 <phrase>
@@ -3480,7 +3480,7 @@
   <source>
     *: none
     rtc: "ON = Set"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "PLAY = Set"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "PLAY = Set"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECT = Set"
     iriverh100,iriverh120,iriverh300: "NAVI = Set"
     mpiohd300: "ENTER = Set"
@@ -3490,7 +3490,7 @@
   <dest>
     *: none
     rtc: "ON = Ustaw"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "PLAY = Ustaw"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "PLAY = Ustaw"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECT = Ustaw"
     iriverh100,iriverh120,iriverh300: "NAVI = Ustaw"
     mpiohd300: "ENTER = Ustaw"
@@ -3508,7 +3508,7 @@
   <source>
     *: none
     rtc: "OFF = Revert"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "BACK = Revert"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "BACK = Revert"
     gigabeatfx,mrobe500: "POWER = Revert"
     gogearsa9200: "LEFT = Revert"
     iaudiom5,iaudiox5: "RECORD = Revert"
@@ -3522,7 +3522,7 @@
   <dest>
     *: none
     rtc: "OFF = Przywróć"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "BACK = Przywróć"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "BACK = Przywróć"
     gigabeatfx,mrobe500: "POWER = Przywróć"
     gogearsa9200: "LEFT = Przywróć"
     iaudiom5,iaudiox5: "RECORD = Przywróć"
@@ -14367,7 +14367,7 @@
   user: core
   <source>
     *: "Press LEFT to cancel."
-    android,hifietma*: "Press BACK to cancel."
+    android,hifietma*,zenvision: "Press BACK to cancel."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Press POWER to cancel."
     ihifi760,ihifi960: "Double tap RETURN to cancel."
     ihifi770,ihifi770c,ihifi800: "Press HOME to cancel."
@@ -14382,7 +14382,7 @@
   </source>
   <dest>
     *: "Wciśnij LEFT, aby anulować."
-    android,hifietma*: "Wciśnij BACK, aby anulować."
+    android,hifietma*,zenvision: "Wciśnij BACK, aby anulować."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Wciśnij POWER, aby anulować."
     ihifi760,ihifi960: "Podwójnie stuknij RETURN, aby anulować."
     ihifi770,ihifi770c,ihifi800: "Wciśnij HOME, aby anulować."
@@ -14397,7 +14397,7 @@
   </dest>
   <voice>
     *: "Wciśnij left, aby anulować."
-    android,hifietma*: "Wciśnij bak, aby anulować."
+    android,hifietma*,zenvision: "Wciśnij bak, aby anulować."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Wciśnij pałer, aby anulować."
     ihifi760,ihifi960: "Podwójnie stuknij ritern, aby anulować."
     ihifi770,ihifi770c,ihifi800: "Wciśnij hołm, aby anulować."
@@ -15778,20 +15778,6 @@
   </dest>
   <voice>
     *: "Szybko (ignoruj pamięć podręczną katalogu)"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_WPS
-  desc: in Settings
-  user: core
-  <source>
-    *: "What's Playing Screen"
-  </source>
-  <dest>
-    *: "Ekran bieżącego odtwarzania"
-  </dest>
-  <voice>
-    *: "Ekran bieżącego odtwarzania"
   </voice>
 </phrase>
 <phrase>
@@ -17234,5 +17220,50 @@
   <voice>
     *: none
     recording_remote: "styl ekranu zdalnego nagrywania"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TAGNAVI_EDIT_MENUS
+  desc: Database menu, opens the menu editor
+  user: core
+  <source>
+    *: "Edit Menus"
+  </source>
+  <dest>
+    *: "Edytuj menu"
+  </dest>
+  <voice>
+    *: "Edytuj menu"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_EQUALIZER_OPTIMIZER
+  desc: in the equalizer settings menu, runs the EQ Optimizer plugin
+  user: core
+  <source>
+    *: "EQ Optimizer"
+  </source>
+  <dest>
+    *: "Optymalizator korektora"
+  </dest>
+  <voice>
+    *: "Optymalizator korektora"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_H264_HARDWARE_VIDEO_SIDE
+  desc: in the h264_player menu
+  user: core
+  <source>
+    *: none
+    ipod6g,ipodnano4g: "Click wheel side"
+  </source>
+  <dest>
+    *: none
+    ipod6g,ipodnano4g: "Kliknij bok koła"
+  </dest>
+  <voice>
+    *: none
+    ipod6g,ipodnano4g: "Kliknij bok koła"
   </voice>
 </phrase>

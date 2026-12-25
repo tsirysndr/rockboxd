@@ -35,11 +35,15 @@ SECTIONS
 {
     . = DRAMORIG;
 
-    .text :
+    .startup :
     {
         loadaddress = .;
         _loadaddress = .;
-        *(.init.text);
+        *(.startup.text);
+    } > DRAM
+
+    .text :
+    {
         *(.text*);
 #ifndef HAVE_INIT_ATTR
         *(.init*);
@@ -90,6 +94,7 @@ SECTIONS
     {
         _initstart = .;
         *(.init*);
+        *(.initdata*);
         _initend = .;
     } > INIT AT> DRAM
     _initcopy = LOADADDR(.init);
@@ -136,3 +141,9 @@ SECTIONS
         *(.rel.dyn);
     }
 }
+
+#if defined(HAVE_NOCROSSREFS_TO) && defined(HAVE_INIT_ATTR)
+/* Prevent accidental references to the .init section from other sections */
+NOCROSSREFS_TO(.init .text .iram .rodata .data);
+NOCROSSREFS_TO(.initdata .text .iram .rodata .data);
+#endif

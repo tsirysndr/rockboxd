@@ -89,7 +89,7 @@ struct thread_entry;
  * simulator (possibly) doesn't simulate stack usage anyway but well ... */
 
 #if defined(HAVE_SDL_THREADS) || defined(HAVE_POSIX_THREADS) || \
-    defined(__PCTOOL__) || defined(N3DS)
+    defined(__PCTOOL__)
 #define DEFAULT_STACK_SIZE 0x100 /* tiny, ignored anyway */
 #else
 #include "asm/thread.h"
@@ -171,6 +171,10 @@ unsigned int switch_core(unsigned int new_core);
 
 /* Return the id of the calling thread. */
 unsigned int thread_self(void);
+
+/* Return the bytes of stack left to the calling thread ((size_t)-1 if not
+   known, as on hosted builds); stacks grow down on all native targets. */
+size_t thread_stack_left(void);
 
 /* Debugging info - only! */
 #if NUM_CORES > 1

@@ -115,10 +115,12 @@ enum variables {
     var_include,
     var_rootmenu,
     var_format,
+    var_hide_special,
     menu_byfirstletter,
     menu_next,
     menu_load,
     menu_reload,
+    menu_edit,
     menu_shuffle_songs,
 };
 
@@ -130,6 +132,8 @@ static uint32_t uniqbuf[UNIQBUF_SIZE / sizeof(uint32_t)];
 #define MAX_MENU_ID_SIZE 32
 
 #define RELOAD_TAGTREE (-1024)
+#define EDIT_TAGTREE (-1025)
+#define TAGNAVI_EDITOR PLUGIN_APPS_DIR "/tagnavi_edit.rock"
 
 static int(*qsort_fn)(const char*, const char*, size_t);
 /* dummmy functions to allow compatibility strncasecmp */
@@ -190,6 +194,7 @@ struct menu_entry {
         int format_id[MAX_TAGS];
         int clause_count[MAX_TAGS];
         int result_seek[MAX_TAGS];
+        bool hide_special; /* no [All tracks], [Random] or [By album] rows */
     } si;
     int link;
 };
@@ -399,9 +404,11 @@ static int get_tag(int *tag)
         TAG_MATCH("lastoffset", tag_lastoffset) \
         TAG_MATCH("%root_menu", var_rootmenu) \
         TAG_MATCH("albumartist", tag_albumartist) \
+        TAG_MATCH("%edit_menus", menu_edit) \
         TAG_MATCH("lastelapsed", tag_lastelapsed) \
         TAG_MATCH("%menu_start", var_menu_start) \
         TAG_MATCH("%byfirstletter", menu_byfirstletter) \
+        TAG_MATCH("%hide_special", var_hide_special) \
         TAG_MATCH("canonicalartist", tag_virt_canonicalartist) \
     /* END OF TAG_TABLE MACRO */
 
@@ -761,6 +768,15 @@ static int get_condition(struct search_instruction *inst)
         case '-':
         case '\0':
             return 0;
+        case '%':
+        {
+            /* item option, e.g. "Albums" -> album -> title %hide_special */
+            int var;
+            if (get_tag(&var) <= 0 || var != var_hide_special)
+                return -1;
+            inst->hide_special = true;
+            return 1;
+        }
     }
 
     clause_count = inst->clause_count[inst->tagorder_count];
@@ -946,7 +962,7 @@ static void tagtree_buffer_event(unsigned short id, void *ev_data)
 
     logf("be:%s", id3->path);
 
-    while (! tagcache_is_fully_initialized())
+    while (!tagcache_is_usable())
         yield();
 
     if (!tagcache_find_index(&tcs, id3->path))
@@ -1479,6 +1495,32 @@ bool tagtree_ready(void)
     return tagnavi_loaded;
 }
 
+static bool tagnavi_reload_pending;
+
+/* Called (e.g. by a plugin) after the menu files have changed. The menus
+ * are reloaded the next time the Database is opened. */
+void tagtree_request_reload(void)
+{
+    tagnavi_reload_pending = true;
+}
+
+/* Called when the Database is opened. Returns true if the menus were
+ * reloaded, in which case browsing starts again from the root menu. */
+bool tagtree_reload_if_pending(struct tree_context *c)
+{
+    if (!tagnavi_reload_pending)
+        return false;
+    tagnavi_reload_pending = false;
+
+    if (tagnavi_loaded)
+        tagtree_unload(NULL);
+    tagnavi_loaded = initialize_tagtree();
+
+    c->currtable = 0;
+    c->currextra = 0;
+    return true;
+}
+
 static int format_str(struct tagcache_search *tcs, struct display_format *fmt,
                       char *buf, int buf_size)
 {
@@ -1633,6 +1675,9 @@ static int retrieve_entries(struct tree_context *c, int offset, bool init)
     if (tag == menu_reload)
         return RELOAD_TAGTREE;
 
+    if (tag == menu_edit)
+        return EDIT_TAGTREE;
+
     if (tag == tag_virt_basename) /* basename shortcut */
     {
         is_basename = true;
@@ -1717,7 +1762,7 @@ static int retrieve_entries(struct tree_context *c, int offset, bool init)
     tree_lock_cache(c);
     struct tagentry *dptr = core_get_data(c->cache.entries_handle);
 
-    if (tag != tag_title && tag != tag_filename)
+    if (tag != tag_title && tag != tag_filename && !csi->hide_special)
     {
         bool show_album_sorted = (tag == tag_album);
         int show_album_sorted_offset = (show_album_sorted ? 1 : 0);
@@ -1968,7 +2013,7 @@ entry_skip_formatter:
 
     if (strip)
     {
-        dptr = get_entries(c);
+        dptr = get_entries(c) + c->special_entry_count;
         for (i = c->special_entry_count; i < current_entry_count; i++, dptr++)
         {
             int len = strlen(dptr->name);
@@ -2096,6 +2141,13 @@ int tagtree_load(struct tree_context* c)
 
     loaded_entries_crc = 0;
 
+    if (count == EDIT_TAGTREE)
+    {
+        /* run the menu editor, then load whatever it saved */
+        plugin_load(TAGNAVI_EDITOR, NULL);
+        count = RELOAD_TAGTREE;
+    }
+
     if (count < 0)
     {
         if (count != RELOAD_TAGTREE)
@@ -2103,6 +2155,7 @@ int tagtree_load(struct tree_context* c)
         else /* unload and re-init tagtree */
         {
             splash(HZ, ID2P(LANG_WAIT));
+            tagnavi_reload_pending = false;
             tagtree_unload(c);
             tagnavi_loaded = initialize_tagtree();
             if (!tagnavi_loaded)
@@ -2151,6 +2204,13 @@ int tagtree_enter(struct tree_context* c, bool is_visible)
             return 0;
 
         dptr = (tagtree_get_entry(c, c->special_entry_count+(rand() % (c->filesindir-c->special_entry_count))));
+        /* NULL when the entry had to be read and the search was refused,
+         * as it is while the database is being committed */
+        if (!dptr)
+        {
+            splash(HZ, ID2P(LANG_TAGCACHE_BUSY));
+            return 0;
+        }
         seek = dptr->extraseek;
     }
     newextra = dptr->newtable;
@@ -2447,6 +2507,9 @@ static bool insert_all_playlist(struct tree_context *c,
     {
         if (playlist_insert_context_create(NULL, &context, position, queue, false) < 0)
         {
+            /* create() keeps the playlist lock even when it fails;
+             * release() is the only thing that gives it back. */
+            playlist_insert_context_release(&context);
             tagcache_search_finish(&tcs);
             cpu_boost(false);
             return false;
@@ -2477,6 +2540,7 @@ static bool insert_all_playlist(struct tree_context *c,
         if (slots_remaining <= 0)
         {
             logf("Playlist has no space remaining");
+            playlist_insert_context_release(&context);
             tagcache_search_finish(&tcs);
             cpu_boost(false);
             return false;
@@ -2546,7 +2610,17 @@ static bool insert_all_playlist(struct tree_context *c,
             }
         }
 
-        if (!tagcache_retrieve(&tcs, tagtree_get_entry(c, i)->extraseek, tcs.type, buf, sizeof buf))
+        struct tagentry *entry = tagtree_get_entry(c, i);
+
+        /* NULL when the entry had to be read and the search was refused,
+         * as it is once a database commit has started */
+        if (!entry)
+        {
+            exit_loop_now = true;
+            break;
+        }
+
+        if (!tagcache_retrieve(&tcs, entry->extraseek, tcs.type, buf, sizeof buf))
             continue;
 
         if (playlist == NULL)
@@ -2690,7 +2764,12 @@ bool tagtree_entries_iterate(struct tagcache_search *tcs,
                 last_tick = current_tick;
             }
 
-            if (!action_cb(tagcache_retrieve(tcs, tagtree_get_entry(tc, i)->extraseek,
+            struct tagentry *entry = tagtree_get_entry(tc, i);
+
+            /* NULL when the entry had to be read and the search was
+             * refused, as it is once a database commit has started */
+            if (!entry ||
+                !action_cb(tagcache_retrieve(tcs, entry->extraseek,
                                              tcs->type, buf, buf_sz) ? buf : NULL))
             {
                 ret = false;

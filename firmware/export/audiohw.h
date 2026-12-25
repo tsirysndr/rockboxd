@@ -161,8 +161,6 @@ struct sound_settings_info
 
 #ifdef HAVE_UDA1380
 #include "uda1380.h"
-#elif defined(HAVE_UDA1341)
-#include "uda1341.h"
 #elif defined(HAVE_WM8740)
 #include "wm8740.h"
 #elif defined(HAVE_WM8750) || defined(HAVE_WM8751)
@@ -184,9 +182,6 @@ struct sound_settings_info
 #include "tlv320.h"
 #elif defined(HAVE_AS3514)
 #include "as3514.h"
-#if defined(HAVE_DAC3550A)
-#include "dac3550a.h"
-#endif /* HAVE_DAC3550A */
 #elif defined(HAVE_TSC2100)
 #include "tsc2100.h"
 #elif defined(HAVE_JZ4740_CODEC)
@@ -203,10 +198,14 @@ struct sound_settings_info
 #include "aic3x.h"
 #elif defined(HAVE_CS42L55)
 #include "cs42l55.h"
+#elif defined(HAVE_CS42L58)
+#include "cs42l58.h"
 #elif defined(HAVE_IMX233_CODEC)
 #include "imx233-codec.h"
 #elif defined(HAVE_DUMMY_CODEC)
 #include "dummy_codec.h"
+#elif defined(HAVE_RBVP_CODEC)
+#include "rbvp_codec.h"
 #elif defined(HAVE_DF1704_CODEC)
 #include "df1704.h"
 #elif defined(HAVE_PCM1792_CODEC)
@@ -226,6 +225,8 @@ struct sound_settings_info
 #include "es9218.h"
 #elif defined(HAVE_CS43131)
 #include "cs43131.h"
+#elif defined(HAVE_ATJ213X_CODEC)
+#include "atj213x-codec.h"
 #elif (CONFIG_PLATFORM & PLATFORM_ANDROID)
 #include "android_codec.h"
 #elif ((CONFIG_PLATFORM & (PLATFORM_SDL | PLATFORM_WASM)) | defined(RG_NANO) | defined(HEADLESSHOST) | defined(ARMHFHOST))

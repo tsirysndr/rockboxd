@@ -83,7 +83,10 @@ static inline unsigned int data_level(int quarter_secs)
 #define PCMBUF_WATERMARK    (BYTERATE / 2)
 #define MIN_BUFFER_SIZE     (BYTERATE * 1)
 #define LOW_DATA            data_level(4)
-#elif MEMORYSIZE > 2
+/* 3 s of PCM need about 520 KiB at 44.1 kHz: with 4 MiB or less that is
+ * missing in the file buffer (and USB mass storage can not get its buffer
+ * from playback) */
+#elif MEMORYSIZE > 4
 /* Keep watermark high for large memory target - at least (2s) */
 #define PCMBUF_WATERMARK    (BYTERATE * 2)
 #define MIN_BUFFER_SIZE     (BYTERATE * 3)

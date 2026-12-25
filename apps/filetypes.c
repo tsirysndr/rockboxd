@@ -53,7 +53,13 @@ static void read_config_init(int fd) INIT_ATTR;
 /* string array for known audio file types (tree_attr == FILE_ATTR_AUDIO) */
 static const char* inbuilt_audio_filetypes[] = {
     "mp3", "mp2", "mpa", "mp1", "ogg", "oga", "wma", "wmv", "asf", "wav",
-    "flac", "ac3", "a52", "mpc", "wv", "m4a", "m4b", "mp4", "mod", "mpga",
+    "flac", "ac3", "a52", "mpc", "wv", "m4a", "m4b",
+#ifndef HAVE_HW_VIDEO_DECODER
+    /* With a hardware video decoder .mp4 opens the video player, which
+     * passes files without a video track back to audio playback. */
+    "mp4",
+#endif
+    "mod", "mpga",
     "shn", "aif", "aiff", "spx", "opus", "sid", "adx", "nsf", "nsfe", "spc",
     "ape", "mac", "sap", "rm", "ra", "rmvb", "cmc", "cm3", "cmr", "cms", "dmc",
     "dlt", "mpt", "mpd", "rmt", "tmc", "tm8", "tm2", "oma", "aa3", "at3", "mmf",
@@ -193,7 +199,7 @@ long tree_get_filetype_voiceclip(int attr)
 #define ROCK_EXTENSION "rock"
 
 struct file_type {
-    enum themable_icons icon; /* the icon which shall be used for it, NOICON if unknown */
+    enum themable_icons icon; /* Icon_NOICON if unknown */
     unsigned char  attr; /* FILE_ATTR_MASK >> 8 */
     const char* plugin; /* Which plugin to use, NULL if unknown, or builtin */
     const char* extension; /* NULL for none */

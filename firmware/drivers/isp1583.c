@@ -34,15 +34,18 @@ uint8_t usb_drv_ep_specs_flags = 0;
 struct usb_endpoint
 {
     unsigned char *out_buf;
-    short out_len;
-    short out_ptr;
+    /* int, not short -- a 32 KB transfer overflowed these (32768 ->
+     * -32768): every USB read >= 32 KB failed (measured: 31 KB ok, 32 KB I/O
+     * error) */
+    int out_len;
+    int out_ptr;
     void (*out_done)(int, unsigned char *, int);
     unsigned char out_in_progress;
 
     unsigned char *in_buf;
-    short in_min_len;
-    short in_max_len;
-    short in_ptr;
+    int in_min_len;     /* int (see out_len) -- writes >= 32 KB */
+    int in_max_len;
+    int in_ptr;
     void (*in_done)(int, unsigned char *, int);
     unsigned char in_ack;
 
@@ -55,14 +58,13 @@ struct usb_endpoint
 static unsigned char setup_pkt_buf[8];
 static struct usb_endpoint endpoints[USB_NUM_ENDPOINTS];
 
-#if 0
-#define ZVM_SPECIFIC                asm volatile( \
-                                                 "LDR     R12, =0x50FFC000\n" \
-                                                 "LDRH    R12, [R12]\n"  \
-                                                 : : : "r12");
-#else
-#define ZVM_SPECIFIC
-#endif
+/* the datasheet wants >=190 ns between an Endpoint Index write and a Data
+ * Port read (>=100 ns before a write); a single NOP is a few ns. Creative's
+ * driver does a dummy 16-bit read of 0x50FFC000 at exactly these points. */
+#define ISP_DELAY() do { \
+        (void)*(volatile unsigned short *)0x50FFC000; \
+        (void)*(volatile unsigned short *)0x50FFC000; \
+    } while (0)
 
 static bool high_speed_mode = false;
 
@@ -76,11 +78,18 @@ static void complete_transfer(int ep, int dir, int status, int length)
         return;
     usb_core_transfer_complete(ep, dir, status, length);
 }
-
-static inline void or_int_value(volatile unsigned short *a, volatile unsigned short *b, unsigned long r, unsigned long value)
+/* what was last written to each endpoint's EPTYPE (the register reads back
+ * garbage on this board, so it is never read) */
+static unsigned short zvm_eptype[16];
+/* Interrupt Enable is written from this shadow and never read back: reads of
+ * some ISP registers are unreliable on this player. */
+unsigned long zvm_inten;
+static void zvm_set_inten(unsigned long v)
 {
-    set_int_value(*a, *b, (r | value));
+    zvm_inten = v;
+    set_int_value(ISP1583_INIT_INTEN_A, ISP1583_INIT_INTEN_B, v);
 }
+
 static inline void bc_int_value(volatile unsigned short *a, volatile unsigned short *b, unsigned long r, unsigned long value)
 {
     set_int_value(*a, *b, (r & ~value));
@@ -90,8 +99,6 @@ static inline void nop_f(void)
 {
     yield();
 }
-
-#define NOP     asm volatile("nop\n");
 
 static inline int ep_index(int n, bool dir)
 {
@@ -115,7 +122,7 @@ static inline void usb_select_endpoint(int idx)
     /* The delay time from the Write Endpoint Index register to the Read Data Port register must be at least 190 ns.
      * The delay time from the Write Endpoint Index register to the Write Data Port register must be at least 100 ns.
      */
-    NOP;
+    ISP_DELAY();
 }
 
 static inline void usb_select_setup_endpoint(void)
@@ -125,22 +132,25 @@ static inline void usb_select_setup_endpoint(void)
     /* The delay time from the Write Endpoint Index register to the Read Data Port register must be at least 190 ns.
      * The delay time from the Write Endpoint Index register to the Write Data Port register must be at least 100 ns.
      */
-    NOP;
+    ISP_DELAY();
 }
 
 static void usb_setup_endpoint(int idx, int max_pkt_size, int type)
 {
     if(epidx_n(idx)!=EP_CONTROL)
     {
+        /* Order: CTRLFUN = CLBUF twice, EPTYPE = 0, MAXPKT, then the full
+         * EPTYPE value in one write. The Endpoint Type register must never be
+         * read-modify-written here: reads return garbage, which can turn the
+         * endpoint isochronous so that bulk endpoints never handshake. */
         usb_select_endpoint(idx);
+        ISP1583_DFLOW_CTRLFUN = DFLOW_CTRLFUN_CLBUF;
+        ISP1583_DFLOW_CTRLFUN = DFLOW_CTRLFUN_CLBUF;
+        ISP1583_DFLOW_EPTYPE = 0;
         ISP1583_DFLOW_MAXPKSZ = max_pkt_size & 0x7FF;
-        ISP1583_DFLOW_EPTYPE = (DFLOW_EPTYPE_NOEMPKT | DFLOW_EPTYPE_DBLBUF | (type & 0x3));
-
-        /* clear buffer ... */
-        ISP1583_DFLOW_CTRLFUN |= DFLOW_CTRLFUN_CLBUF;
-        /* ... twice because of double buffering */
-        usb_select_endpoint(idx);
-        ISP1583_DFLOW_CTRLFUN |= DFLOW_CTRLFUN_CLBUF;
+        zvm_eptype[idx & 15] = DFLOW_EPTYPE_NOEMPKT | DFLOW_EPTYPE_DBLBUF
+                             | (type & 0x3);
+        ISP1583_DFLOW_EPTYPE = zvm_eptype[idx & 15];
     }
 
     struct usb_endpoint *ep;
@@ -160,9 +170,11 @@ static void usb_enable_endpoint(int idx)
     {
         usb_select_endpoint(idx);
         /* Enable interrupt */
-        or_int_value(&ISP1583_INIT_INTEN_A, &ISP1583_INIT_INTEN_B, ISP1583_INIT_INTEN_READ, 1 << (10 + idx));
+        if (!epidx_dir(idx))   /* RX only -- TX is polled (Creative 0x4129) */
+            zvm_set_inten(zvm_inten | (1UL << (10 + idx)));     /* no read */
         /* Enable endpoint */
-        ISP1583_DFLOW_EPTYPE |= DFLOW_EPTYPE_ENABLE;
+        zvm_eptype[idx & 15] |= DFLOW_EPTYPE_ENABLE;    /* no read */
+        ISP1583_DFLOW_EPTYPE = zvm_eptype[idx & 15];
     }
 
     endpoints[epidx_n(idx)].enabled[epidx_dir(idx)] = 1;
@@ -209,9 +221,13 @@ static int usb_receive(int n)
         || !endpoints[n].enabled[DIR_RX]
         || endpoints[n].in_min_len < 0
         || !endpoints[n].in_ack)
+    {
         return -1;
+    }
 
-    endpoints[n].in_ack = 0;
+again:
+    /* in_ack counts packets waiting in the (double-buffered) endpoint */
+    endpoints[n].in_ack--;
 
     usb_select_endpoint(ep_index(n, DIR_RX));
 
@@ -219,24 +235,22 @@ static int usb_receive(int n)
                          endpoints[n].in_max_len - endpoints[n].in_ptr);
     endpoints[n].in_ptr += len;
 
-    if (endpoints[n].in_ptr >= endpoints[n].in_min_len)
+    /* a packet shorter than the endpoint's max packet size ends the transfer
+     * (USB 2.0 5.8.3). usb_storage asks for up to 512 bytes per command block
+     * (MAX_CBW_SIZE) but a CBW is 31 bytes, so a byte-count test alone would
+     * never complete the receive. */
+    if (endpoints[n].in_ptr >= endpoints[n].in_min_len
+        || (n != EP_CONTROL && len < endpoints[n].max_pkt_size[DIR_RX]))
     {
         endpoints[n].in_min_len = -1;
         if (endpoints[n].in_done)
             (*(endpoints[n].in_done))(n, endpoints[n].in_buf,
                                       endpoints[n].in_ptr);
     }
+    else if (endpoints[n].in_ack > 0)
+        goto again;     /* the other buffer already holds the next packet */
     logf("receive_end");
     return 0;
-}
-
-static bool usb_out_buffer_full(int ep)
-{
-    usb_select_endpoint(ep_index(ep, DIR_TX));
-    if (ISP1583_DFLOW_EPTYPE & 4)   /* Check if type=bulk and double buffering is set */
-        return (ISP1583_DFLOW_BUFSTAT & 3) == 3; /* Return true if both buffers are filled */
-    else
-        return (ISP1583_DFLOW_BUFSTAT & 3) != 0; /* Return true if one of the buffers are filled */
 }
 
 static int usb_send(int n)
@@ -264,12 +278,12 @@ static int usb_send(int n)
         return -1;
     }
 
-    if (usb_out_buffer_full(n))
-    {
-        logf("BUFFER FULL!");
-        return -1;
-    }
-
+    /* The Buffer Status register is not checked: reads of some ISP registers
+     * return garbage here, which could make every send be skipped. As in the
+     * original firmware, write the packet and poll the TX bit. Rockbox has at
+     * most one packet in flight per endpoint (the next goes on the TX
+     * interrupt), so a double-buffered endpoint is never full. */
+    usb_select_endpoint(ep_index(n, DIR_TX));
     usb_select_endpoint(ep_index(n, DIR_TX));
     max_pkt_size = endpoints[n].max_pkt_size[DIR_TX];
     len = endpoints[n].out_len - endpoints[n].out_ptr;
@@ -313,8 +327,8 @@ static void usb_unstall_endpoint(int idx)
 {
     usb_select_endpoint(idx);
     ISP1583_DFLOW_CTRLFUN &= ~DFLOW_CTRLFUN_STALL;
-    ISP1583_DFLOW_EPTYPE &= ~DFLOW_EPTYPE_ENABLE;
-    ISP1583_DFLOW_EPTYPE |= DFLOW_EPTYPE_ENABLE;
+    ISP1583_DFLOW_EPTYPE = zvm_eptype[idx & 15] & ~DFLOW_EPTYPE_ENABLE;
+    ISP1583_DFLOW_EPTYPE = zvm_eptype[idx & 15];
     ISP1583_DFLOW_CTRLFUN |= DFLOW_CTRLFUN_CLBUF;
     if (epidx_dir(idx) == DIR_TX)
         endpoints[epidx_n(idx)].out_in_progress = 0;
@@ -352,7 +366,6 @@ static void usb_handle_setup_rx(void)
 
     if (len == 8)
     {
-        ISP1583_DFLOW_CTRLFUN |= DFLOW_CTRLFUN_STATUS; /* Acknowledge packet */
         if(!handle_set_address((struct usb_ctrlrequest*)setup_pkt_buf))
             usb_core_setup_received((struct usb_ctrlrequest*)setup_pkt_buf);
     }
@@ -371,11 +384,18 @@ static void usb_handle_data_int(int ep, int dir)
 {
     int len;
     if (dir == DIR_TX)
+    {
         len = usb_send(ep);
+    }
     else
     {
+        /* mark "data waiting" BEFORE trying to read it. usb_receive()
+         * refuses while in_ack is 0, so the old order (receive, then set
+         * in_ack) never read the packet that raised this interrupt -- the
+         * first mass-storage command (CBW) was lost. */
+        if (endpoints[ep].in_ack < 2)  /* two buffers -> at most 2 waiting */
+            endpoints[ep].in_ack++;
         len = usb_receive(ep);
-        endpoints[ep].in_ack = 1;
     }
     logf("usb_handle_data_int(%d, %d) finished", ep, dir);
     (void)len;
@@ -392,32 +412,18 @@ bool usb_drv_powered(void)
 
 static void setup_endpoints(void)
 {
-    int i;
-    int max_pkt_size = (high_speed_mode ? 512 : 64);
-
     usb_setup_endpoint(ep_index(EP_CONTROL, DIR_RX), 64,
             USB_ENDPOINT_XFER_CONTROL);
     usb_setup_endpoint(ep_index(EP_CONTROL, DIR_TX), 64,
             USB_ENDPOINT_XFER_CONTROL);
 
-    for(i = 1; i < USB_NUM_ENDPOINTS-1; i++)
-    {
-        usb_setup_endpoint(ep_index(i, DIR_RX), max_pkt_size,
-                USB_ENDPOINT_XFER_BULK);
-        usb_setup_endpoint(ep_index(i, DIR_TX), max_pkt_size,
-                USB_ENDPOINT_XFER_BULK);
-    }
-
+    /* Creative configures only the endpoints it uses (0xaac0e4: EP2
+     * OUT/IN), at init and on SET_CONFIGURATION -- never all of them on every
+     * bus reset / speed change. Here the used ones are configured by
+     * usb_drv_init_endpoint() when the host sets the configuration. */
     usb_enable_endpoint(ep_index(EP_CONTROL, DIR_RX));
     usb_enable_endpoint(ep_index(EP_CONTROL, DIR_TX));
 
-    for (i = 1; i < USB_NUM_ENDPOINTS-1; i++)
-    {
-        usb_enable_endpoint(ep_index(i, DIR_RX));
-        usb_enable_endpoint(ep_index(i, DIR_TX));
-    }
-
-    ZVM_SPECIFIC;
 }
 
 #if 0 /* currently unused */
@@ -464,14 +470,21 @@ void usb_drv_init(void)
     /* Clear all interrupts */
     set_int_value(ISP1583_GEN_INT_A, ISP1583_GEN_INT_B, 0xFFFFFFFF);
     /* Enable USB interrupts */
-    set_int_value(ISP1583_INIT_INTEN_A, ISP1583_INIT_INTEN_B, STANDARD_INTEN);
+    zvm_set_inten(STANDARD_INTEN);
 
-    ZVM_SPECIFIC;
 
     /* Enable interrupt at CPU level */
+    {   /* GIO7 = ISP158x INT. Armed only here, after the controller reset:
+         * arming it at boot hangs the player. IRQPORT bit 7 set and IRQEDGE
+         * bit 7 clear, as the original firmware sets them. */
+        IO_GIO_IRQEDGE &= ~(1 << 7);
+        IO_GIO_IRQPORT |= (1 << 7);
+        IO_INTC_IRQ1 = INTR_IRQ1_EXT7;   /* drop anything stale */
+    }
     EN_INT_CPU_TARGET;
 
     setup_endpoints();
+    {   extern void zvm_usb_poll_start(void); zvm_usb_poll_start(); }
 
     /* Clear device address and disable it */
     ISP1583_INIT_ADDRESS = 0;
@@ -479,7 +492,6 @@ void usb_drv_init(void)
     /* Turn SoftConnect on */
     ISP1583_INIT_MODE |= INIT_MODE_SOFTCT;
 
-    ZVM_SPECIFIC;
 
     //tick_add_task(usb_helper);
 
@@ -503,27 +515,33 @@ void usb_drv_exit(void)
 {
     logf("usb_drv_exit()");
 
-    /* Disable device */
+    {   extern void zvm_usb_poll_stop(void); zvm_usb_poll_stop(); }
+    /* Disconnect and suspend the way the original firmware does: drop the
+     * pull-up while forced to full speed, then suspend with wake-up on chip
+     * select left on. Clearing MODE completely (below) leaves the chip
+     * suspended with no way to wake it by register access, and the next
+     * connection in the same boot fails to enumerate. */
+    ISP1583_GEN_TSTMOD = GEN_TSTMOD_FORCEFS;
+    ISP_DELAY();
     ISP1583_INIT_MODE &= ~INIT_MODE_SOFTCT;
-    ISP1583_INIT_ADDRESS = 0;
-
-    /* Disable interrupts */
-    set_int_value(ISP1583_INIT_INTEN_A, ISP1583_INIT_INTEN_B, 0);
-    /* and the CPU's one... */
+    ISP_DELAY();
+    ISP1583_GEN_TSTMOD &= ~GEN_TSTMOD_FORCEFS;
+    ISP1583_INIT_MODE = INIT_MODE_GLINTENA;
+    sleep(1);
+    zvm_set_inten(0);
     DIS_INT_CPU_TARGET;
-
-
-    /* Send usb controller to suspend mode */
-    ISP1583_INIT_MODE = INIT_MODE_GOSUSP;
-    ISP1583_INIT_MODE = 0;
+    ISP1583_INIT_MODE |= INIT_MODE_GOSUSP | INIT_MODE_WKUPCS;
+    ISP1583_INIT_MODE = INIT_MODE_GLINTENA | INIT_MODE_WKUPCS;
+    ISP_DELAY();
 
     //tick_remove_task(usb_helper);
 
-    ZVM_SPECIFIC;
 }
 
 void usb_drv_stall(int endpoint, bool stall, bool in)
 {
+    endpoint = EP_NUM(endpoint);   /* callers pass the USB address (0x81 = EP1
+                                    * IN) */
     logf("%sstall EP%d %s", (stall ? "" : "un"), endpoint, (in ? "RX" : "TX" ));
     if (stall)
         usb_stall_endpoint(ep_index(endpoint, (int)in));
@@ -533,6 +551,8 @@ void usb_drv_stall(int endpoint, bool stall, bool in)
 
 bool usb_drv_stalled(int endpoint, bool in)
 {
+    endpoint = EP_NUM(endpoint);   /* callers pass the USB address (0x81 = EP1
+                                    * IN) */
     return (endpoints[endpoint].halt[(int)in] == 1);
 }
 
@@ -540,24 +560,95 @@ static void out_callback(int ep, unsigned char *buf, int len)
 {
     (void)buf;
     logf("out_callback(%d, 0x%x, %d)", ep, (int)buf, len);
+    if (ep == EP_CONTROL)   /* Creative never touches CTRLFUN on bulk */
     usb_status_ack(ep, DIR_RX);
-    complete_transfer(ep, true, 0, len); /* 0=>status succeeded, haven't worked out status failed yet... */
+    complete_transfer(ep, USB_DIR_IN, 0, len); /* the core expects
+                                                * USB_DIR_IN/OUT, not a bool */
 }
 
 static void in_callback(int ep, unsigned char *buf, int len)
 {
     (void)buf;
     logf("in_callback(%d, 0x%x, %d)", ep, (int)buf, len);
+    if (ep == EP_CONTROL)   /* Creative never touches CTRLFUN on bulk */
     usb_status_ack(ep, DIR_TX);
-    complete_transfer(ep, false, 0, len);
+    complete_transfer(ep, USB_DIR_OUT, 0, len);
+}
+
+/* control transfers the way Creative's driver does them (creativeos.jrm
+ * 0xaac69c / 0xaac7ec): data first on EP0 IN (index 1) with DSEN per packet,
+ * poll the chip's EP0TX bit, and only then the status stage on index 0.
+ * Rockbox set STATUS on the setup index before writing any data, so the chip
+ * closed the transfer and the reply never left. Synchronous like
+ * Creative's: this runs in interrupt context, where waiting for the EP0TX
+ * interrupt itself could never work. */
+static bool zvm_poll_int(unsigned long bit)
+{
+    unsigned long n = 0;
+    while (!(ISP1583_GEN_INT_READ & bit) && ++n < 2000000)
+        nop_f();
+    if (n >= 2000000)
+    {
+        return false;
+    }
+    set_int_value(ISP1583_GEN_INT_A, ISP1583_GEN_INT_B, bit);
+    return true;
+}
+
+static void zvm_ep0_status(void)
+{
+    ISP1583_DFLOW_EPINDEX = 0;                      /* EP0 OUT */
+    ISP_DELAY();
+    ISP1583_DFLOW_CTRLFUN |= DFLOW_CTRLFUN_STATUS;
+    ISP_DELAY();
+}
+
+static int zvm_ep0_send(const unsigned char *p, int len)
+{
+    int mps = endpoints[0].max_pkt_size[DIR_TX];
+    int off = 0;
+    if (mps <= 0)
+        mps = 64;
+    do
+    {
+        int n = len - off, i;
+        if (n > mps)
+            n = mps;
+        ISP1583_DFLOW_EPINDEX = 1;                  /* EP0 IN */
+        ISP_DELAY();
+        if (n < mps)
+            ISP1583_DFLOW_BUFLEN = n;
+        for (i = 0; i + 1 < n; i += 2)
+            ISP1583_DFLOW_DATA = p[off + i] | (p[off + i + 1] << 8);
+        if (i < n)
+            ISP1583_DFLOW_DATA = p[off + i];
+        /* DSEN AFTER the data, exactly as Creative (creativeos.jrm
+         * 0xaac704-0xaac710: data, dummy read, CTRLFUN |= 4, poll INT bit 11).
+         * Setting it before the data, as the datasheet suggests, lost most
+         * replies (EP0TX timeouts). */
+        ISP_DELAY();
+        ISP1583_DFLOW_CTRLFUN |= DFLOW_CTRLFUN_DSEN;
+        ISP_DELAY();
+        if (!zvm_poll_int(INT_IEP0TX))
+        {
+            return -1;
+        }
+        off += n;
+    } while (off < len);
+    zvm_ep0_status();
+    return 0;
 }
 
 int usb_drv_recv_nonblocking(int ep, void* ptr, int length)
 {
+    ep = EP_NUM(ep);   /* callers pass the USB address (0x81 = EP1 IN) */
     logf("usb_drv_recv_nonblocking(%d, 0x%x, %d)", ep, (int)ptr, length);
     if(ep == EP_CONTROL && length == 0 && ptr == NULL)
     {
-        usb_status_ack(ep, DIR_TX);
+        /* Status stage of a control-in transfer. The chip handles it on its
+         * own (Creative's driver never reads it either), so report the OUT
+         * completion the core's EP0 state machine is waiting for. */
+        complete_transfer(EP_CONTROL, USB_DIR_OUT, 0, 0);
         return 0;
     }
     endpoints[ep].in_done = in_callback;
@@ -571,7 +662,14 @@ int usb_drv_recv_nonblocking(int ep, void* ptr, int length)
         return usb_receive(ep);
     }
     else
-        return usb_receive(ep);
+    {   /* endpoint select + FIFO access must not be split by the USB
+         * interrupt / 10 ms poll (they select other endpoints); Creative does
+         * each transfer in one context (0xaac858 / 0xaac9f4). */
+        int rc, old = disable_irq_save();
+        rc = usb_receive(ep);
+        restore_irq(old);
+        return rc;
+    }
 }
 
 int usb_drv_send_nonblocking(int ep, void* ptr, int length)
@@ -583,21 +681,37 @@ int usb_drv_send_nonblocking(int ep, void* ptr, int length)
 static void usb_drv_wait(int ep, bool send)
 {
     logf("usb_drv_wait(%d, %d)", ep, send);
-    if(send)
+    /* bounded -- this runs inside the GIO7 interrupt, where the EP0 TX
+     * interrupt that would end it can never arrive */
     {
-        while (endpoints[ep].out_in_progress)
-            nop_f();
-    }
-    else
-    {
-        while (endpoints[ep].in_ack)
-            nop_f();
+        unsigned long n = 0;
+        if(send)
+            while (endpoints[ep].out_in_progress && ++n < 2000000)
+                nop_f();
+        else
+            while (endpoints[ep].in_ack && ++n < 2000000)
+                nop_f();
     }
 }
 
 int usb_drv_send(int ep, void* ptr, int length)
 {
+    ep = EP_NUM(ep);   /* callers pass the USB address (0x81 = EP1 IN) */
     logf("usb_drv_send_nb(%d, 0x%x, %d)", ep, (int)ptr, length);
+    if(ep == EP_CONTROL)
+    {
+        int rc = 0;
+        if(length == 0 || ptr == NULL)
+            zvm_ep0_status();                       /* status stage */
+        else
+            rc = zvm_ep0_send(ptr, length);
+        /* EP0 is sent synchronously (polled), so it is complete here. The
+         * core's EP0 state machine wants an IN completion for both the data
+         * stage and the status stage of a control transfer. */
+        if (rc == 0)
+            complete_transfer(EP_CONTROL, USB_DIR_IN, 0, length);
+        return rc;
+    }
     if(ep == EP_CONTROL && length == 0 && ptr == NULL)
     {
         usb_status_ack(ep, DIR_RX);
@@ -618,11 +732,41 @@ int usb_drv_send(int ep, void* ptr, int length)
         return rc;
     }
     else
-        return usb_send(ep);
+    {   /* bulk IN the way the original firmware does it:
+         * write one packet, POLL the endpoint's TX bit in the Interrupt
+         * register, clear it, next packet; report completion after the last.
+         * Its INTEN (0x4129) never enables EP TX, so waiting for an EP1 TX
+         * interrupt after the data never ends and the CSW would never be
+         * sent. Endpoint select + FIFO writes stay in one
+         * IRQ-off block. */
+        unsigned long bit = 1UL << (10 + ep_index(ep, DIR_TX));
+        while (1)
+        {
+            int rc, old = disable_irq_save();
+            rc = usb_send(ep);
+            restore_irq(old);
+            if (rc < 0)
+                return rc;
+            if (!zvm_poll_int(bit))
+            {
+                endpoints[ep].out_in_progress = 0;
+                return -1;
+            }
+            if (endpoints[ep].out_ptr < 0)              /* last packet sent */
+            {
+                endpoints[ep].out_in_progress = 0;
+                if (endpoints[ep].out_done)
+                    (*(endpoints[ep].out_done))(ep, endpoints[ep].out_buf,
+                                                endpoints[ep].out_len);
+                return 0;
+            }
+        }
+    }
 }
 
 void usb_drv_reset_endpoint(int ep, bool send)
 {
+    ep = EP_NUM(ep);   /* callers pass the USB address (0x81 = EP1 IN) */
     logf("reset endpoint(%d, %d)", ep, send);
     usb_setup_endpoint(ep_index(ep, (int)send), endpoints[ep].max_pkt_size[(int)send], endpoints[ep].type);
     usb_enable_endpoint(ep_index(ep, (int)send));
@@ -639,9 +783,19 @@ void usb_drv_cancel_all_transfers(void)
 
 void usb_drv_ep_init(const struct usb_drv_ep_alloc_ctx* ctx, int ep)
 {
-    /* FIXME: support max packet size override */
-    (void)ctx;
-    (void)ep;
+    /* SET_CONFIGURATION first cancels all transfers, which halts every
+     * endpoint, then calls this for each endpoint of the new configuration.
+     * Like Creative's firmware, (re)configure and enable the data endpoints
+     * here; that also clears the halt flags. */
+    {
+        const int n = EP_NUM(ep), dir = EP_DIR(ep);
+        if (n != EP_CONTROL && n < USB_NUM_ENDPOINTS - 1)
+        {
+            usb_setup_endpoint(ep_index(n, dir), high_speed_mode ? 512 : 64,
+                               ctx->type[n][dir]);
+            usb_enable_endpoint(ep_index(n, dir));
+        }
+    }
 }
 
 void usb_drv_ep_deinit(const struct usb_drv_ep_alloc_ctx* ctx, int ep)
@@ -653,10 +807,13 @@ void usb_drv_ep_deinit(const struct usb_drv_ep_alloc_ctx* ctx, int ep)
 static void bus_reset(void)
 {
     /* Enable CLKAON & GLINTENA */
-    ISP1583_INIT_MODE = STANDARD_INIT_MODE;
+    /* keep SoftConnect on. A plain write clears SOFTCT, which drops the D+
+     * pull-up, so the device disconnects on every bus reset (Windows resets
+     * right after the first GET_DESCRIPTOR). Only OR SOFTCT in. */
+    ISP1583_INIT_MODE = STANDARD_INIT_MODE | INIT_MODE_SOFTCT;
     /* Enable USB interrupts */
     ISP1583_INIT_INTCONF = 0x54 | INT_CONF_TARGET;
-    set_int_value(ISP1583_INIT_INTEN_A, ISP1583_INIT_INTEN_B, STANDARD_INTEN);
+    zvm_set_inten(STANDARD_INTEN);
 
     /* Disable all OTG functions */
     ISP1583_INIT_OTG = 0;
@@ -664,7 +821,6 @@ static void bus_reset(void)
     /* Clear device address and enable it */
     ISP1583_INIT_ADDRESS = INIT_ADDRESS_DEVEN;
 
-    ZVM_SPECIFIC;
 
     /* Reset endpoints to default */
     setup_endpoints();
@@ -676,7 +832,7 @@ static void bus_reset(void)
 void IRAM_ATTR usb_drv_int(void)
 {
     unsigned long ints;
-    ints = ISP1583_GEN_INT_READ & ISP1583_INIT_INTEN_READ;
+    ints = ISP1583_GEN_INT_READ & zvm_inten;
 
     if(!ints)
         return;
@@ -721,7 +877,23 @@ void IRAM_ATTR usb_drv_int(void)
             if(ep_event & (1 << i))
             {
                 logf("EP%d %s interrupt", (i - 10) / 2, i % 2 ? "RX" : "TX");
-                usb_handle_data_int((i - 10) / 2, i % 2);
+                {   /* Clear an endpoint's bit before reading the packet.
+                     * Clearing it at the end of this handler (as below for the
+                     * other bits) wipes the event of a packet that arrived in
+                     * the second buffer meanwhile, so that packet is never
+                     * read and multi-packet writes from the PC stall. */
+                    int k;
+                    set_int_value(ISP1583_GEN_INT_A, ISP1583_GEN_INT_B,
+                                  1UL << i);
+                    usb_handle_data_int((i - 10) / 2, i % 2);
+                    for (k = 0; k < 8 && (ISP1583_GEN_INT_READ & (1UL << i));
+                         k++)
+                    {
+                        set_int_value(ISP1583_GEN_INT_A, ISP1583_GEN_INT_B,
+                                      1UL << i);
+                        usb_handle_data_int((i - 10) / 2, i % 2);
+                    }
+                }
                 ep_event &= ~(1 << i);
             }
             i++;
@@ -744,9 +916,9 @@ void IRAM_ATTR usb_drv_int(void)
         logf("VBUS");
     }
     /* Mask all (enabled) interrupts */
-    set_int_value(ISP1583_GEN_INT_A, ISP1583_GEN_INT_B, ints);
+    /* endpoint bits were cleared before their packets were read */
+    set_int_value(ISP1583_GEN_INT_A, ISP1583_GEN_INT_B, ints & ~INT_EP_MASK);
 
-    ZVM_SPECIFIC;
 }
 
 void usb_drv_set_test_mode(int mode)
@@ -833,10 +1005,12 @@ static bool handle_set_address(struct usb_ctrlrequest *req)
 
     const uint8_t address = req->wValue & 0x7f;
     address_status = true;
-    usb_drv_cancel_all_transfers();
-    usb_drv_send_nonblocking(EP_CONTROL, NULL, 0);
+    /* The chip latches the new address after the status stage, so Creative
+     * writes it BEFORE the status reply; acking first sends the status from
+     * the new address, which the host never sees. */
     ISP1583_INIT_ADDRESS = address | INIT_ADDRESS_DEVEN;
-    ZVM_SPECIFIC;
+    usb_drv_send_nonblocking(EP_CONTROL, NULL, 0);
+    usb_drv_cancel_all_transfers();
     usb_core_notify_set_address(address);
     return true;
 }

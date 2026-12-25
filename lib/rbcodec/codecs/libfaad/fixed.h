@@ -123,6 +123,11 @@ static INLINE void ComplexMult(real_t *y1, real_t *y2,
     );
 }
 
+#define MUL_C_RS(A,B) MUL_C(A,B)
+#define MUL_R_RS(A,B) MUL_R(A,B)
+#define MUL_F_RS(A,B) MUL_F(A,B)
+#define ComplexMultRS ComplexMult
+
   /* the following see little or no use, so just ignore them for now */
   #define MUL_Q2(A,B) (real_t)(((int64_t)(A)*(int64_t)(B)+(1 << (Q2_BITS-1))) >> Q2_BITS)
 
@@ -192,6 +197,67 @@ static INLINE void ComplexMult(real_t *y1, real_t *y2,
     *y2 = yt2 << (FRAC_SIZE-FRAC_BITS);
 }
 
+#if defined(ARM_ARCH) && (ARM_ARCH < 5)
+/* MUL_x_RS: MUL_x with B as the multiplier's Rs operand.  ARM7TDMI's
+ * multiply finishes early when Rs is small, so B should be the operand
+ * that is usually the narrower; which one that is has to be measured, as
+ * it is sometimes the data and sometimes the coefficient.  The results
+ * are those of MUL_x. */
+#define arm_mul_rs(A, B, SCALEBITS) \
+({ \
+    uint32_t __lo, __hi, __res; \
+    asm("smull  %0, %1, %3, %4\n\t" \
+        "movs   %0, %0, lsr %5\n\t" \
+        "adc    %2, %0, %1, lsl %6" \
+        : "=&r" (__lo), "=&r" (__hi), "=r" (__res) \
+        : "r" (A), "r" (B), "M" (SCALEBITS), "M" (32 - (SCALEBITS)) \
+        : "cc"); \
+    __res; \
+})
+
+static INLINE real_t MUL_C_RS(real_t A, real_t B)
+{
+    return arm_mul_rs(A, B, COEF_BITS);
+}
+
+static INLINE real_t MUL_R_RS(real_t A, real_t B)
+{
+    return arm_mul_rs(A, B, REAL_BITS);
+}
+
+static INLINE real_t MUL_F_RS(real_t A, real_t B)
+{
+    uint32_t lo, hi;
+    asm("smull\t%0, %1, %2, %3"
+        : "=&r" (lo), "=&r" (hi)
+        : "r" (A), "r" (B));
+    return hi << (FRAC_SIZE-FRAC_BITS);
+}
+
+/* ComplexMult with x1 and x2 as Rs (see MUL_C_RS) */
+static INLINE void ComplexMultRS(real_t *y1, real_t *y2,
+    real_t x1, real_t x2, real_t c1, real_t c2)
+{
+    int32_t tmp, yt1, yt2;
+    asm("smull %0, %1, %6, %4\n\t"
+        "smlal %0, %1, %7, %5\n\t"
+        "rsb   %3, %4, #0\n\t"
+        "smull %0, %2, %6, %5\n\t"
+        "smlal %0, %2, %7, %3"
+        : "=&r" (tmp), "=&r" (yt1), "=&r" (yt2), "=r" (x1)
+        : "3" (x1), "r" (x2), "r" (c1), "r" (c2)
+        : "cc" );
+    *y1 = yt1 << (FRAC_SIZE-FRAC_BITS);
+    *y2 = yt2 << (FRAC_SIZE-FRAC_BITS);
+}
+#else
+/* ARMv5 multiplies take the same time whatever their operands */
+#define MUL_C_RS(A,B) MUL_C(A,B)
+#define MUL_R_RS(A,B) MUL_R(A,B)
+#define MUL_F_RS(A,B) MUL_F(A,B)
+#define ComplexMultRS ComplexMult
+#endif
+
 #else
 
   /* multiply with real shift */
@@ -210,6 +276,9 @@ static INLINE void ComplexMult(real_t *y1, real_t *y2,
   #define MUL_F(A,B) (real_t)(((int64_t)(A)*(int64_t)(B)+(1 << (FRAC_BITS-1))) >> FRAC_BITS)
 #endif
   #define MUL_Q2(A,B) (real_t)(((int64_t)(A)*(int64_t)(B)+(1 << (Q2_BITS-1))) >> Q2_BITS)
+  #define MUL_C_RS(A,B) MUL_C(A,B)
+  #define MUL_R_RS(A,B) MUL_R(A,B)
+  #define MUL_F_RS(A,B) MUL_F(A,B)
 
 /* Complex multiplication */
 static INLINE void ComplexMult(real_t *y1, real_t *y2,
@@ -218,6 +287,7 @@ static INLINE void ComplexMult(real_t *y1, real_t *y2,
     *y1 = (_MulHigh(x1, c1) + _MulHigh(x2, c2))<<(FRAC_SIZE-FRAC_BITS);
     *y2 = (_MulHigh(x2, c1) - _MulHigh(x1, c2))<<(FRAC_SIZE-FRAC_BITS);
 }
+#define ComplexMultRS ComplexMult
 
 #endif
 

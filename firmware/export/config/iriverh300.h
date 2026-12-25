@@ -9,7 +9,7 @@
 #define MODEL_NUMBER 2
 
 /* define this if you use an ATA controller */
-#define CONFIG_STORAGE STORAGE_ATA
+#define CONFIG_STORAGE STORAGE(0, ATA)
 
 /*define this if the ATA controller and method of USB access support LBA48 */
 #define HAVE_LBA48
@@ -176,7 +176,6 @@
 
 #define BOOTFILE_EXT "iriver"
 #define BOOTFILE "rockbox." BOOTFILE_EXT
-#define BOOTDIR "/.rockbox"
 
 #define FLASH_BASE             0x00000000
 #define BOOTLOADER_ENTRYPOINT  0x003F0000

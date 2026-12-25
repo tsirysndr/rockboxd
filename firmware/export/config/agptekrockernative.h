@@ -7,7 +7,6 @@
 #define MODEL_NUMBER 133
 #define BOOTFILE_EXT "rockern"
 #define BOOTFILE     "rockbox." BOOTFILE_EXT
-#define BOOTDIR      "/.rockbox"
 
 /* CPU defines */
 #define CONFIG_CPU      X1000
@@ -65,7 +64,7 @@
 #define HAVE_HEADPHONE_DETECTION
 
 /* Storage defines */
-#define CONFIG_STORAGE  STORAGE_SD
+#define CONFIG_STORAGE  STORAGE(0, SD)
 #define HAVE_HOTSWAP
 #define HAVE_HOTSWAP_STORAGE_AS_MAIN
 #define HAVE_MULTIVOLUME
@@ -74,6 +73,9 @@
 
 /* One SD card slot */
 #define SDMMC_HOST_NUM_SD_CONTROLLERS 1
+#define SDMMC_HOST_HIGH_SPEED
+#define SDMMC_HOST_CMD23
+#define SDMMC_HOST_WIDE_BUS
 
 /* Power management */
 #define CONFIG_BATTERY_MEASURE (VOLTAGE_MEASURE | CURRENT_MEASURE)
@@ -81,7 +83,7 @@
 #define HAVE_SW_POWEROFF
 
 #ifndef SIMULATOR
-#define HAVE_AXP_PMU 192
+#define HAVE_AXP192
 #define HAVE_POWEROFF_WHILE_CHARGING
 #endif
 
@@ -94,9 +96,6 @@
 /* Multiboot */
 #define HAVE_BOOTDATA
 #define BOOT_REDIR "rockbox_main.agptek_rockern"
-
-/* DeviceData */
-#define HAVE_DEVICEDATA
 
 /* USB support */
 #ifndef SIMULATOR

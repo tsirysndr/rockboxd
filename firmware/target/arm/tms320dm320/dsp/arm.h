@@ -21,6 +21,12 @@
 
 #ifndef ARM_H
 #define ARM_H
+
+/* The Zen Vision:M reads samples from SDRAM with the transfer engine the
+ * original firmware uses instead of the DEMAC (see dma.c). */
+#ifdef CREATIVE_ZVM
+#define ZVM_SDRAM_ENGINE
+#endif
 #include "registers.h"
 
 extern volatile struct ipc_message status;
@@ -28,5 +34,6 @@ extern volatile struct ipc_message status;
 void debugf(const char *fmt, ...);
 
 void int_arm(void);
+void zvm_pulse(void);
 
 #endif

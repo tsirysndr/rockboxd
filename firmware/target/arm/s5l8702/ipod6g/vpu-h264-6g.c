@@ -209,12 +209,18 @@ static void parse_sps(struct sps *sps, struct bs *b)
 
     sps->log2_max_frame_num_minus4 = bs_ue(b);
     sps->pic_order_cnt_type = bs_ue(b);
-    if (sps->pic_order_cnt_type != 0)
+    /* POC type 0 (POC LSB) and type 2 (delta always zero, no POC in the
+     * slice headers) are both supported; the VPU does not consume POC,
+     * and playback timing comes from the container. */
+    if (sps->pic_order_cnt_type != 0 && sps->pic_order_cnt_type != 2)
     {
         b->error = 1;
         return;
     }
-    sps->log2_max_pic_order_cnt_lsb_minus4 = bs_ue(b);
+    if (sps->pic_order_cnt_type == 0)
+        sps->log2_max_pic_order_cnt_lsb_minus4 = bs_ue(b);
+    else
+        sps->log2_max_pic_order_cnt_lsb_minus4 = 0;
     sps->max_num_ref_frames = bs_ue(b);
     sps->gaps_allowed = bs_u1(b);
     sps->pic_width_in_mbs_minus1 = bs_ue(b);
@@ -622,7 +628,7 @@ static int apply_sps_dimensions(struct vpu_h264 *v)
     int vertical_crop;
 
     if (v->sps.profile_idc != 66 || v->sps.level_idc > 30 ||
-        v->sps.pic_order_cnt_type != 0 ||
+        v->sps.pic_order_cnt_type > 2 ||
         v->sps.log2_max_frame_num_minus4 < 0 ||
         v->sps.log2_max_frame_num_minus4 > 12 ||
         v->sps.log2_max_pic_order_cnt_lsb_minus4 < 0 ||
@@ -676,8 +682,8 @@ size_t vpu_h264_buf_size(int max_w, int max_h)
     return sz;
 }
 
-struct vpu_h264 *vpu_h264_open(void *buf, size_t buf_size,
-                                int max_w, int max_h)
+struct hw_video_decoder *vpu_h264_open(void *buf, size_t buf_size,
+                                       int max_w, int max_h)
 {
     uint8_t *p = (uint8_t *)buf;
     struct vpu_h264 *v;
@@ -739,12 +745,13 @@ struct vpu_h264 *vpu_h264_open(void *buf, size_t buf_size,
     /* Make all cached initialization visible before the VPU uses DMA. */
     commit_dcache();
     vpub_power_on();
-    return v;
+    return (struct hw_video_decoder *)v;
 }
 
-int vpu_h264_configure(struct vpu_h264 *v,
+int vpu_h264_configure(struct hw_video_decoder *decoder,
                         const uint8_t *avcc, int avcc_len)
 {
+    struct vpu_h264 *v = (struct vpu_h264 *)decoder;
     int i, cnt, offset;
     int nalu_len_size;
     struct bs b;
@@ -993,9 +1000,11 @@ int vpu_h264_decode_nalu(struct vpu_h264 *v,
     return 0;
 }
 
-int vpu_h264_decode_sample(struct vpu_h264 *v, const uint8_t *sample,
-                           int sample_len, int nalu_len_size)
+int vpu_h264_decode_sample(struct hw_video_decoder *decoder,
+                           const uint8_t *sample, int sample_len,
+                           int nalu_len_size)
 {
+    struct vpu_h264 *v = (struct vpu_h264 *)decoder;
     struct picture_slice slices[VPU_MAX_SLICES];
     int slice_count = 0;
     int position = 0;
@@ -1037,10 +1046,11 @@ int vpu_h264_decode_sample(struct vpu_h264 *v, const uint8_t *sample,
     return slice_count > 0 ? decode_picture(v, slices, slice_count) : 0;
 }
 
-void vpu_h264_get_frame(const struct vpu_h264 *v,
+void vpu_h264_get_frame(const struct hw_video_decoder *decoder,
                         const uint8_t **y, const uint8_t **cb,
                         const uint8_t **cr, int *w, int *h, int *stride)
 {
+    const struct vpu_h264 *v = (const struct vpu_h264 *)decoder;
     int luma_offset = v->sps.crop_top * v->pic_w + v->sps.crop_left;
     int chroma_offset = (v->sps.crop_top / 2) * (v->pic_w / 2) +
                         v->sps.crop_left / 2;
@@ -1059,13 +1069,13 @@ void vpu_h264_get_frame(const struct vpu_h264 *v,
         *stride = v->pic_w;
 }
 
-void vpu_h264_close(struct vpu_h264 *v)
+void vpu_h264_close(struct hw_video_decoder *v)
 {
     if (v)
         vpub_power_off();
 }
 
-const struct hw_h264_api target_hw_h264_api = {
+static const struct hw_video_decoder_api vpu_h264_api = {
     .buf_size = vpu_h264_buf_size,
     .open = vpu_h264_open,
     .configure = vpu_h264_configure,
@@ -1073,3 +1083,8 @@ const struct hw_h264_api target_hw_h264_api = {
     .get_frame = vpu_h264_get_frame,
     .close = vpu_h264_close,
 };
+
+const struct hw_video_decoder_api *target_get_hw_decoder(int codec)
+{
+    return codec == VIDEO_H264 ? &vpu_h264_api : NULL;
+}

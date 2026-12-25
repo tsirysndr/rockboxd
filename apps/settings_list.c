@@ -95,6 +95,17 @@
 #endif
 #define NODEFAULT INT(0)
 
+/* Approximate size of a single playlist entry in bytes */
+#if defined(HAVE_DIRCACHE)
+# define PLAYLIST_ENTRY_SIZE 16
+#else
+# define PLAYLIST_ENTRY_SIZE 4
+#endif
+
+/* Allow playlist to be up to 1/16th of physical RAM, rounded to nearest 1000 */
+#define PLAYLIST_ABSOLUTE_MAX_SIZE \
+    (((MEMORYSIZE * 1000 * 1000 / 16 / PLAYLIST_ENTRY_SIZE) / 1000) * 1000)
+
 #ifdef HAVE_TOUCHSCREEN
 #if defined(APPLICATION) \
  || defined(ONDA_VX747)  \
@@ -700,6 +711,11 @@ struct eq_band_setting eq_defaults[EQ_NUM_BANDS] = {
     { EQ_FILTER_HIGH_SHELF, 16000, 7, 0 },
 };
 
+#ifndef __PCTOOL__
+#ifdef HAVE_HOTKEY
+static const int tree_hotkey_default = HOTKEY_OFF;
+#endif
+
 static const int wps_context_menu_default =
     HK_CTX_SET(0, HOTKEY_VIEW_PLAYLIST) /* hotkey*/
   | HK_CTX_SET(1, HOTKEY_SHOW_TRACK_INFO)
@@ -709,13 +725,15 @@ static const int wps_context_menu_default =
 #else
   | HK_CTX_SET(3, HOTKEY_DELETE)
 #endif
+#ifdef HAVE_ALBUMART
   | HK_CTX_SET(4, HOTKEY_ALBUMART);
-
-#ifdef HAVE_HOTKEY
-static const int tree_hotkey_default = HOTKEY_OFF;
+#elif defined(HAVE_PITCHCONTROL)
+  | HK_CTX_SET(4, HOTKEY_DELETE);
+#else
+  | HK_CTX_SET(4, HOTKEY_OFF);
 #endif
 
-#ifndef __PCTOOL__
+
 static void eq_load_from_cfg(void *setting, char *value, bool new)
 {
     struct eq_band_setting *eq = setting;
@@ -1387,12 +1405,12 @@ const struct settings_list settings[] = {
                   /** Slow CPU benefits greatly from building smaller playlists
                   On the iPod Mini 2nd gen, creating a playlist of 2000 entries takes around 10 seconds */
                   2000,
-#elif MEMORYSIZE > 1
+#elif MEMORYSIZE > 2
                   10000,
 #else
-                  400,
+                  1000,
 #endif
-                  "max files in playlist", UNIT_INT, 1000, 32000, 1000,
+                  "max files in playlist", UNIT_INT, 1000, PLAYLIST_ABSOLUTE_MAX_SIZE, 1000,
                   NULL, NULL, NULL),
     INT_SETTING(F_BANFROMQS, max_files_in_dir, LANG_MAX_FILES_IN_DIR,
                 MAX_FILES_IN_DIR_DEFAULT, "max files in dir", UNIT_INT,
@@ -1737,13 +1755,13 @@ const struct settings_list settings[] = {
                    "talk dir", off_number_spell, NULL, 3,
                    ID2P(LANG_OFF), ID2P(LANG_VOICE_NUMBER),
                    ID2P(LANG_VOICE_SPELL)),
-    OFFON_SETTING(F_TEMPVAR, talk_dir_clip, LANG_VOICE_DIR_TALK, false,
+    OFFON_SETTING(F_TEMPVAR, talk_dir_clip, LANG_VOICE_DIR_TALK, true,
                   "talk dir clip", NULL),
     CHOICE_SETTING(0, talk_file, LANG_VOICE_FILE, 0,
                    "talk file", off_number_spell, NULL, 3,
                    ID2P(LANG_OFF), ID2P(LANG_VOICE_NUMBER),
                    ID2P(LANG_VOICE_SPELL)),
-    OFFON_SETTING(F_TEMPVAR, talk_file_clip, LANG_VOICE_FILE_TALK, false,
+    OFFON_SETTING(F_TEMPVAR, talk_file_clip, LANG_VOICE_FILE_TALK, true,
                   "talk file clip", NULL),
     OFFON_SETTING(F_TEMPVAR, talk_filetype, LANG_VOICE_FILETYPE, false,
                   "talk filetype", NULL),
@@ -2229,10 +2247,10 @@ const struct settings_list settings[] = {
 #endif
 #endif /* CONFIG_TUNER */
 #ifdef HAVE_RECORDING
-    TEXT_SETTING(F_THEMESETTING|F_NEEDAPPLY, wrs_file, "wrs",
+    TEXT_SETTING(F_THEMESETTING|F_THEMERESET|F_NEEDAPPLY, wrs_file, "wrs",
                      DEFAULT_WRS_NAME, WPS_DIR "/", ".wrs"),
 #ifdef HAVE_REMOTE_LCD
-    TEXT_SETTING(F_THEMESETTING|F_NEEDAPPLY, rwrs_file, "rwrs",
+    TEXT_SETTING(F_THEMESETTING|F_THEMERESET|F_NEEDAPPLY, rwrs_file, "rwrs",
                      DEFAULT_WRS_NAME, WPS_DIR "/", ".rwrs"),
 #endif
 #endif
@@ -2257,7 +2275,7 @@ const struct settings_list settings[] = {
 #endif
     TEXT_SETTING(0,lang_file,"lang","",LANG_DIR "/",".lng"),
 #if LCD_DEPTH > 1
-    TEXT_SETTING(F_THEMESETTING|F_NEEDAPPLY,backdrop_file,"backdrop",
+    TEXT_SETTING(F_THEMESETTING|F_THEMERESET|F_NEEDAPPLY,backdrop_file,"backdrop",
                      DEFAULT_BACKDROP, NULL, NULL),
 #endif
     TEXT_SETTING(0,kbd_file,"kbd","-",ROCKBOX_DIR "/",".kbd"),
@@ -2266,8 +2284,6 @@ const struct settings_list settings[] = {
                    "off,on,force", NULL, 3, ID2P(LANG_SET_BOOL_NO),
                    ID2P(LANG_SET_BOOL_YES), ID2P(LANG_FORCE)),
 #endif
-    OFFON_SETTING(F_BANFROMQS,cuesheet,LANG_CUESHEET_ENABLE,false,"cuesheet support",
-                  NULL),
     TABLE_SETTING_LIST(F_TIME_SETTING | F_ALLOW_ARBITRARY_VALS, skip_length,
                   LANG_SKIP_LENGTH, 0, "skip length",
                   "outro,track",

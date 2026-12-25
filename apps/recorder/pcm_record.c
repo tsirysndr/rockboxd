@@ -88,6 +88,13 @@
 #define FLUSH_SECONDS           1
 #define FLUSH_MON_INTERVAL      1/6
 #define STREAM_BUF_SIZE     32768
+#elif MEMORYSIZE <= 4
+/* 512 KiB of PCM (3 s at 44.1 kHz); the defaults below need 2 MiB */
+#define PCM_NUM_CHUNKS        128
+#define PCM_CHUNK_SAMP       1024
+#define PCM_BOOST_SECONDS       1/2
+#define PANIC_SECONDS           1
+#define FLUSH_SECONDS           2
 #elif MEMORYSIZE <= 16
 #define PANIC_SECONDS           5
 #define FLUSH_SECONDS           7
@@ -248,7 +255,7 @@ static enc_callback_t enc_cb;           /* Encoder's recording callback    */
 
 /** File flushing **/
 static unsigned long  encbuf_datarate;  /* Rate of data per second         */
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
 static int            spinup_time;      /* Last spinup time                */
 #endif
 static size_t         high_watermark;   /* Max limit for data flush        */
@@ -538,6 +545,15 @@ static void init_rec_buffers(void)
 
     /* PCMBUF */
     pcm_buffer = CACHEALIGN_UP(buf); /* Line align */
+
+    size_t fixed = pcm_buffer - buf + PCM_BUF_SIZE + STREAM_BUF_SIZE +
+                   CHUNK_FILE_COUNT(MAX_PATH)*ENC_HDR_SIZE;
+    if (size <= fixed)
+    {
+        panicf("%s(): %lu bytes, need more than %lu", __func__,
+               (unsigned long)size, (unsigned long)fixed);
+    }
+
     size -= pcm_buffer + PCM_BUF_SIZE - buf;
     buf = pcm_buffer + PCM_BUF_SIZE;
 
@@ -669,7 +685,7 @@ static int get_spinup_time(void)
 {
     int spin = storage_spinup_time();
 
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
     /* Write at FLUSH_SECONDS + st remaining in enc_buffer - range fs+2s to
        fs+10s total - default to 3.5s spinup. */
     if (spin == 0)
@@ -678,7 +694,7 @@ static int get_spinup_time(void)
         spin = 2*HZ;      /* ludicrous - ramdisk?          */
     else if (spin > 10*HZ)
         spin = 10*HZ;     /* do you have a functioning HD? */
-#endif /* (CONFIG_STORAGE & STORAGE_ATA) */
+#endif /* CONFIG_STORAGE_HAS(ATA) */
 
     return spin;
 }
@@ -687,7 +703,7 @@ static int get_spinup_time(void)
    change */
 static inline bool monitor_spinup_time(void)
 {
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
     return get_spinup_time() != spinup_time;
 #else
     return false;
@@ -698,7 +714,7 @@ static inline bool monitor_spinup_time(void)
 static void refresh_watermarks(void)
 {
     int spin = get_spinup_time();
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
     logf("ata spinup: %d", spin);
     spinup_time = spin;
 #endif
@@ -1188,7 +1204,7 @@ static enum record_state flush_chunk(enum record_state state, size_t margin)
 
 #ifdef HAVE_PRIORITY_SCHEDULING
         prio_tick = current_tick + PRIO_SECONDS*HZ;
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
         prio_tick += spinup_time;
 #endif
 #endif /* HAVE_PRIORITY_SCHEDULING */

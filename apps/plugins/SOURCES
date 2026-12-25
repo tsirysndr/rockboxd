@@ -5,6 +5,7 @@ battery_bench.c
 #ifdef HAVE_TAGCACHE
 db_folder_select.c
 tagcache/tagcache.c
+tagnavi_edit.c
 #endif
 chessclock.c
 countdown_timer.c
@@ -13,6 +14,7 @@ cube.c
 cue_playlist.c
 dart_scorer.c
 dict.c
+eq_optimizer.c
 file_picker.c
 jackpot.c
 keybox.c
@@ -89,15 +91,6 @@ crypt_firmware.c
 #endif
 
 /* Overlays loaders */
-
-#if defined(HAVE_LCD_COLOR) && (LCD_STRIDEFORMAT == HORIZONTAL_STRIDE) && !defined(RG_NANO) /* Build issues */
-#if (PLUGIN_BUFFER_SIZE > 0x14000) && (CONFIG_PLATFORM & (PLATFORM_NATIVE |PLATFORM_HOSTED)) && (defined(CPU_ARM) || defined(CPU_MIPS))
-duke3d.c
-quake.c
-wolf3d.c
-#endif
-#endif
-
 #if PLUGIN_BUFFER_SIZE <= 0x20000
 
 #if CONFIG_KEYPAD != SANSA_M200_PAD \

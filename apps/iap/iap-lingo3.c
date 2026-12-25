@@ -37,6 +37,7 @@
 #include "settings.h"
 #include "metadata.h"
 #include "playback.h"
+#include "cuesheet.h"
 #if CONFIG_TUNER
 #include "ipod_remote_tuner.h"
 #endif
@@ -260,11 +261,12 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
             /* Save the current state of the various attributes we track */
             device.trackpos_ms = iap_get_trackpos();
             device.track_index = iap_get_trackindex();
-            device.chapter_index = 0;
+            device.chapter_index =
+                iap_get_chapter_state(&device.chapter_track,
+                                      &device.chapter_count);
             device.play_status = audio_status();
-            /* TODO: Fix this */
-            device.mute = false;
-            device.volume = global_status.volume;
+            device.mute_notified = device.mute;
+            device.volume = iap_volume_to_ui_byte(global_status.volume);
             device.power_state = charger_input_state;
             device.battery_level = battery_level();
             /* TODO: Fix this */
@@ -358,7 +360,6 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
         case 0x0C:
         {
             struct mp3entry* id3;
-            struct playlist_info* playlist;
             int play_status;
             struct tm* tm;
 
@@ -387,8 +388,7 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                  */
                 case 0x01:
                 {
-                    playlist = playlist_get_current();
-                    IAP_TX_PUT_U32(playlist->index - playlist->first_index);
+                    IAP_TX_PUT_U32(iap_get_trackindex());
 
                     iap_send_tx();
                     break;
@@ -399,11 +399,8 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                  */
                 case 0x02:
                 {
-                    playlist = playlist_get_current();
-                    IAP_TX_PUT_U32(playlist->index - playlist->first_index);
-                    /* Indicate that track does not have chapters */
-                    IAP_TX_PUT_U16(0x0000);
-                    IAP_TX_PUT_U16(0xFFFF);
+                    /* Track index, chapter count and current chapter */
+                    iap_put_chapter_state();
 
                     iap_send_tx();
                     break;
@@ -414,10 +411,12 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                  */
                 case 0x03:
                 {
-                    /* TODO: Handle FF/REW
-                     */
                     play_status = audio_status();
-                    if (play_status & AUDIO_STATUS_PLAY) {
+                    if (iap_seek_dir() > 0) {
+                        IAP_TX_PUT(0x03);   /* FF */
+                    } else if (iap_seek_dir() < 0) {
+                        IAP_TX_PUT(0x04);   /* REW */
+                    } else if (play_status & AUDIO_STATUS_PLAY) {
                         if (play_status & AUDIO_STATUS_PAUSE) {
                             IAP_TX_PUT(0x02);
                         } else {
@@ -440,7 +439,7 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                         /* Mute status False*/
                         IAP_TX_PUT(0x00);
                         /* Volume */
-                        IAP_TX_PUT(0xFF & (int)((global_status.volume + 90) * 2.65625));
+                        IAP_TX_PUT(iap_volume_to_ui_byte(global_status.volume));
 
                     } else {
                         /* Mute status True*/
@@ -511,6 +510,14 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                             IAP_TX_PUT(0x02);
                             break;
                         }
+
+                        default:
+                        {
+                            /* REPEAT_SHUFFLE and REPEAT_AB, see the
+                             * repeat notification in iap_periodic() */
+                            IAP_TX_PUT(0x02);
+                            break;
+                        }
                     }
 
                     iap_send_tx();
@@ -524,8 +531,8 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                 {
                     tm = get_time();
 
-                    /* Year */
-                    IAP_TX_PUT_U16(tm->tm_year);
+                    /* Year, tm_year counts from 1900 */
+                    IAP_TX_PUT_U16(tm->tm_year + 1900);
 
                     /* Month */
                     IAP_TX_PUT(tm->tm_mon+1);
@@ -628,9 +635,9 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                     if (device.mute == false) {
                         /* Mute status False*/
                         IAP_TX_PUT(0x00);
-                        /* Volume */
-                        IAP_TX_PUT(0xFF & (int)((global_status.volume + 90) * 2.65625));
-                        IAP_TX_PUT(0xFF & (int)((global_status.volume + 90) * 2.65625));
+                        /* UI and absolute volume */
+                        IAP_TX_PUT(iap_volume_to_ui_byte(global_status.volume));
+                        IAP_TX_PUT(iap_volume_to_byte(global_status.volume));
 
                     } else {
                         /* Mute status True*/
@@ -706,6 +713,13 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
 
                     CHECKLEN(7);
                     index = get_u32(&buf[0x03]);
+                    /* Same guard as SetCurrentPlayingTrack below: an
+                     * out-of-range offset locks up audio_skip(). */
+                    if (index >= (uint32_t)playlist_amount())
+                    {
+                        cmd_ack(cmd, IAP_ACK_BAD_PARAM);
+                        break;
+                    }
                     audio_skip(index-iap_get_trackindex());
 
                     cmd_ok(cmd);
@@ -732,6 +746,7 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                     {
                         case 0x00:
                         {
+                            iap_seek_stop();
                             audio_stop();
                             cmd_ok(cmd);
                             break;
@@ -739,14 +754,43 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
 
                         case 0x01:
                         {
-                            audio_resume();
+                            /* Playing: from stopped as well, where
+                             * resuming alone did nothing */
+                            iap_seek_stop();
+                            if (!iap_play_or_resume())
+                            {
+                                cmd_ack(cmd, IAP_ACK_CMD_FAILED);
+                                break;
+                            }
                             cmd_ok(cmd);
                             break;
                         }
 
                         case 0x02:
                         {
+                            iap_seek_stop();
                             audio_pause();
+                            cmd_ok(cmd);
+                            break;
+                        }
+
+                        case 0x03: /* FF */
+                        case 0x04: /* REW */
+                        {
+                            /* The same held seek as PlayControl's */
+                            if (!(audio_status() & AUDIO_STATUS_PLAY))
+                            {
+                                cmd_ack(cmd, IAP_ACK_CMD_FAILED);
+                                break;
+                            }
+                            iap_seek_start(buf[0x03] == 0x03);
+                            cmd_ok(cmd);
+                            break;
+                        }
+
+                        case 0x05: /* end FF/REW */
+                        {
+                            iap_seek_stop();
                             cmd_ok(cmd);
                             break;
                         }
@@ -765,11 +809,11 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                     CHECKLEN(5);
                     if (buf[0x03]==0x00){
                         /* Not Muted */
-                        global_status.volume = (int) (buf[0x04]/2.65625)-90;
-                        device.mute = false;
+                        global_status.volume = iap_byte_to_volume(buf[0x04]);
+                        iap_set_mute(false);
                     }
                     else {
-                        device.mute = true;
+                        iap_set_mute(true);
                     }
                     cmd_ok(cmd);
                     break;
@@ -932,18 +976,21 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
 
                 /* Volume/Mute/Absolute
                  * Data length: 4
-                 * TODO: Fix this
                  */
                 case 0x10:
                 {
                     CHECKLEN(7);
                     if (buf[0x03]==0x00){
-                        /* Not Muted */
-                        global_status.volume = (int) (buf[0x04]/2.65625)-90;
-                        device.mute = false;
+                        /* Not Muted. A UI volume of 0 means the absolute
+                         * volume that follows it applies. */
+                        if (buf[0x04] != 0)
+                            global_status.volume = iap_byte_to_volume(buf[0x04]);
+                        else
+                            global_status.volume = iap_abs_byte_to_volume(buf[0x05]);
+                        iap_set_mute(false);
                     }
                     else {
-                        device.mute = true;
+                        iap_set_mute(true);
                     }
 
                     cmd_ok(cmd);
@@ -985,7 +1032,6 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
         {
             int play_status;
             struct mp3entry* id3;
-            struct playlist_info* playlist;
 
             CHECKAUTH;
 
@@ -1002,8 +1048,7 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                     /* Playing */
                     IAP_TX_PUT(0x01);
                 }
-                playlist = playlist_get_current();
-                IAP_TX_PUT_U32(playlist->index - playlist->first_index);
+                IAP_TX_PUT_U32(iap_get_trackindex());
                 id3 = audio_current_track();
                 IAP_TX_PUT_U32(id3->length);
                 IAP_TX_PUT_U32(id3->elapsed);
@@ -1118,15 +1163,17 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                  */
                 case 0x00:
                 {
+                    int chapters = iap_chapter_count(track_index);
+
                     iap_get_trackinfo(track_index, &id3);
-                    /* Track capabilities. None of these are supported, yet */
-                    IAP_TX_PUT_U32(0x00);
+                    /* Track capabilities. Only chapters are reported */
+                    IAP_TX_PUT_U32(chapters ? 0x02 : 0x00);
 
                     /* Track length in ms */
                     IAP_TX_PUT_U32(id3.length);
 
-                    /* Chapter count, stays at 0 */
-                    IAP_TX_PUT_U16(0x00);
+                    /* Chapter count */
+                    IAP_TX_PUT_U16(chapters);
 
                     iap_send_tx();
                     break;
@@ -1137,11 +1184,24 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                  */
                 case 0x01:
                 {
-                    /* Chapter length, set at 0 (no chapters) */
-                    IAP_TX_PUT_U32(0x00);
+                    struct iap_chapters ch;
+                    unsigned int chapter = get_u16(&buf[0x07]);
 
-                    /* Chapter name, empty */
-                    IAP_TX_PUT_STRING("");
+                    if (iap_get_chapters(&ch) && ch.track == track_index &&
+                        chapter < (unsigned int)ch.cue->track_count)
+                    {
+                        /* Chapter length and name */
+                        IAP_TX_PUT_U32(iap_chapter_length(&ch, chapter));
+                        IAP_TX_PUT_STRLCPY(cue_str(ch.cue,
+                                     ch.cue->tracks[chapter].title));
+                    }
+                    else
+                    {
+                        /* Chapter length 0 and an empty name: no
+                         * chapters */
+                        IAP_TX_PUT_U32(0x00);
+                        IAP_TX_PUT_STRING("");
+                    }
 
                     iap_send_tx();
                     break;
@@ -1281,6 +1341,7 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
             IAP_TX_PUT_U32(playlist_amount());
 
             iap_send_tx();
+            break;
         }
 
         /* RetNumPlayingTracks (0x15)
@@ -1462,11 +1523,12 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
             CHECKAUTH;
             CHECKLEN(4);
 
-            /* Sound check is not supported right now
-             * TODO: Fix
-             */
-
-            cmd_ack(cmd, IAP_ACK_CMD_FAILED);
+            /* Sound check is not supported: turning it off, the state
+             * GetSoundCheckState reports, is all that can succeed */
+            if (buf[2])
+                cmd_ack(cmd, IAP_ACK_CMD_FAILED);
+            else
+                cmd_ok(cmd);
             break;
         }
 

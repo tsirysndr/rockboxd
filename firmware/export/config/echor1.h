@@ -6,7 +6,6 @@
 #define MODEL_NUMBER    119
 #define BOOTFILE_EXT    "echo"
 #define BOOTFILE        "rockbox." BOOTFILE_EXT
-#define BOOTDIR         "/.rockbox"
 
 /* CPU defines */
 #define CONFIG_CPU          STM32H743
@@ -65,7 +64,7 @@
 #define HAVE_LINEOUT_DETECTION
 
 /* Storage defines */
-#define CONFIG_STORAGE  STORAGE_SD
+#define CONFIG_STORAGE  STORAGE(0, SD)
 #define HAVE_HOTSWAP
 #define HAVE_HOTSWAP_STORAGE_AS_MAIN
 #define HAVE_MULTIVOLUME
@@ -74,6 +73,9 @@
 
 /* One SD card slot */
 #define SDMMC_HOST_NUM_SD_CONTROLLERS 1
+#define SDMMC_HOST_HIGH_SPEED
+#define SDMMC_HOST_CMD23
+#define SDMMC_HOST_WIDE_BUS
 
 /* RTC settings */
 #define CONFIG_RTC      RTC_STM32H743

@@ -194,15 +194,8 @@ static int browser(void* param)
                         break;
                     }
 
-                    /* Check if ready status is known */
-                    if (!stat->readyvalid)
-                    {
-                        splash(0, ID2P(LANG_TAGCACHE_BUSY));
-                        continue;
-                    }
-
                     /* Re-init if required */
-                    if (!reinit_attempted && !stat->ready &&
+                    if (!reinit_attempted && (stat->ready_state < TC_READYSTATE_READY) &&
                         stat->processed_entries == 0 && stat->commit_step == 0)
                     {
                         /* Prompt the user */
@@ -214,62 +207,19 @@ static int browser(void* param)
                             break;
                         clear_screen_buffer(false);
 
-                        /* Start initialisation */
+                        /* Start initialisation (will build in foreground) */
                         tagcache_rebuild();
-                    }
-
-                    /* Display building progress */
-                    static long talked_tick = 0;
-                    if(global_settings.talk_menu &&
-                       (talked_tick == 0
-                        || TIME_AFTER(current_tick, talked_tick+7*HZ)))
-                    {
-                        talked_tick = current_tick;
-                        if (stat->commit_step > 0)
-                        {
-                            talk_id(LANG_TAGCACHE_INIT, false);
-                            talk_number(stat->commit_step, true);
-                            talk_id(VOICE_OF, true);
-                            talk_number(tagcache_get_max_commit_step(), true);
-                        } else if(stat->processed_entries)
-                        {
-                            talk_number(stat->processed_entries, false);
-                            talk_id(LANG_BUILDING_DATABASE, true);
-                        }
-                    }
-                    if (stat->commit_step > 0)
-                    {
-                        /* (prevent redundant voicing by splash_progress */
-                        bool tmp = global_settings.talk_menu;
-                        global_settings.talk_menu = false;
-
-                        if (lang_is_rtl())
-                        {
-                            splash_progress(stat->commit_step,
-                                            tagcache_get_max_commit_step(),
-                                            "[%d/%d] %s", stat->commit_step,
-                                            tagcache_get_max_commit_step(),
-                                            str(LANG_TAGCACHE_INIT));
-                        }
-                        else
-                        {
-                            splash_progress(stat->commit_step,
-                                            tagcache_get_max_commit_step(),
-                                            "%s [%d/%d]", str(LANG_TAGCACHE_INIT),
-                                            stat->commit_step,
-                                            tagcache_get_max_commit_step());
-                        }
-                        global_settings.talk_menu = tmp;
-                    }
-                    else
-                    {
-                        splashf(0, str(LANG_BUILDING_DATABASE),
-                                   stat->processed_entries); /* (voiced above) */
+                        break; /* rebuild may have failed */
                     }
                 }
             }
             if (!tagcache_is_usable())
                 return GO_TO_PREVIOUS;
+            if (tagtree_reload_if_pending(tc))
+            {
+                last_db_dirlevel = 0;
+                last_db_selection = 0;
+            }
             if (!tagtree_ready())
             {
                 splashf(HZ*3, "%s\n%s", str(LANG_FILE_NOT_FOUND),
@@ -542,6 +492,19 @@ MENUITEM_RETURNVALUE(playlists, ID2P(LANG_PLAYLISTS), GO_TO_PLAYLISTS_SCREEN,
                      NULL, Icon_Playlist);
 MENUITEM_RETURNVALUE(system_menu_, ID2P(LANG_SYSTEM), GO_TO_SYSTEM_SCREEN,
                      NULL, Icon_System_menu);
+#if defined(CREATIVE_ZVx) && !defined(SIMULATOR)
+/* clean shutdown ending in the PIC reset pulse (0x35), see
+ * power-creativezvm.c: a plain restart into the boot process. */
+static int zvm_reboot(void)
+{
+    extern bool zvm_reboot_requested;
+    zvm_reboot_requested = true;
+    sys_poweroff();
+    return 0;
+}
+MENUITEM_FUNCTION(reboot_item, 0, "Reboot",
+                  zvm_reboot, NULL, Icon_System_menu);
+#endif
 
 struct menu_item_ex root_menu_;
 static struct menu_callback_with_desc root_menu_desc = {
@@ -566,6 +529,9 @@ static struct menu_table menu_table[] = {
     { "plugins", &rocks_browser },
     { "system_menu", &system_menu_ },
     { "shortcuts", &shortcut_menu },
+#if defined(CREATIVE_ZVx) && !defined(SIMULATOR)
+    { "reboot", &reboot_item },
+#endif
 };
 #define MAX_MENU_ITEMS (sizeof(menu_table) / sizeof(struct menu_table))
 static struct menu_item_ex *root_menu__[MAX_MENU_ITEMS];

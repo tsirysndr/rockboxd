@@ -176,6 +176,28 @@ unsigned int thread_self(void)
 }
 
 /*---------------------------------------------------------------------------
+ * Return how many bytes of stack the calling thread has left below its
+ * current frame, for code that recurses on untrusted input and wants to
+ * stop before it overflows. Hosted builds run on the host's stacks and
+ * report (size_t)-1 (no limit known).
+ * --------------------------------------------------------------------------
+ */
+size_t thread_stack_left(void)
+{
+#if (CONFIG_PLATFORM & PLATFORM_NATIVE)
+    const struct thread_entry *thread = __running_self_entry();
+    uintptr_t sp = (uintptr_t)__builtin_frame_address(0);
+    uintptr_t base = (uintptr_t)thread->stack;
+
+    if (thread->stack_size == 0 || sp > base + thread->stack_size)
+        return (size_t)-1; /* not on its thread stack (e.g. irq stack) */
+    return sp > base ? sp - base : 0;
+#else
+    return (size_t)-1;
+#endif
+}
+
+/*---------------------------------------------------------------------------
  * Suspends a thread's execution for at least the specified number of ticks.
  *
  * May result in CPU core entering wait-for-interrupt mode if no other thread
@@ -231,7 +253,7 @@ void format_thread_name(char *buf, size_t bufsize,
 }
 
 #if !defined(HAVE_SDL_THREADS) && !defined(HAVE_POSIX_THREADS) && \
-    !(CONFIG_PLATFORM & PLATFORM_GAME_CONSOLE)
+    !defined(N3DS)
 /*---------------------------------------------------------------------------
  * Returns the maximum percentage of the stack ever used during runtime.
  *---------------------------------------------------------------------------
@@ -252,7 +274,7 @@ static unsigned int stack_usage(uintptr_t *stackptr, size_t stack_size)
 
     return usage;
 }
-#endif /* !HAVE_SDL_THREADS && !HAVE_POSIX_THREADS && !PLATFORM_GAME_CONSOLE */
+#endif /* !HAVE_SDL_THREADS && !HAVE_POSIX_THREADS && !N3DS */
 
 #if NUM_CORES > 1
 int core_get_debug_info(unsigned int core, struct core_debug_info *infop)
@@ -305,7 +327,7 @@ int thread_get_debug_info(unsigned int thread_id,
         cpu_boost = thread->cpu_boost;
 #endif
 #if !defined(HAVE_SDL_THREADS) && !defined(HAVE_POSIX_THREADS) && \
-    !(CONFIG_PLATFORM & PLATFORM_GAME_CONSOLE)
+    !defined(N3DS)
         infop->stack_usage = stack_usage(thread->stack, thread->stack_size);
 
         size_t stack_used_current =

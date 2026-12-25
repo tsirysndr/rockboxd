@@ -4,7 +4,6 @@
 #   Jukebox    |    |   (  <_> )  \___|    < | \_\ (  <_> > <  <
 #   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
 #                     \/            \/     \/    \/            \/
-# $Id$
 #
 #
 
@@ -43,8 +42,7 @@ CFLAGS += -D_PSP_FW_VERSION=$(PSP_FW_VERSION)
 LDFLAGS  += -specs=$(PSPSDK)/lib/prxspecs -Wl,-q,-T$(PSPSDK)/lib/linkfile.prx
 
 # do not forget to clean these
-CLEANOBJS += $(ROOTDIR)/apps/plugins/imageviewer/plugin_crt0.o
-CLEANOBJS += $(FIRMDIR)/target/hosted/game_console/psp/module/plugin_exports.o
+CLEANOBJS += $(BUILDDIR)/firmware/target/hosted/game_console/psp/module/plugin_exports.o
 
 ifeq ($(NO_FIXUP_IMPORTS), 1)
 $(BINARY).elf: $(OBJS) $(EXPORT_OBJ)
@@ -67,9 +65,17 @@ $(BINARY_LIB): $(OBJS)
 
 .SECONDEXPANSION: # $$(OBJ) is not populated until after this
 
+# TLSF prints with libc printf in DEBUG builds; PSP codecs and plugins are
+# separate modules without libc's stdio and exit support
+$(TLSFLIB_OBJ): TLSFLIBFLAGS += -UDEBUG
+
+# native scheduler: thread stacks go inside the main OS stack,
+# see firmware/target/hosted/game_console/psp/thread-stack-psp.c
+PSP_STACK_LDOPTS = -Wl,--wrap=create_thread
+
 # main binary
 $(BUILDDIR)/$(BINARY): $$(OBJ) $(FIRMLIB) $(VOICESPEEXLIB) $(CORE_LIBS)
-	$(call PRINTS,LD $(BINARY))$(CC) -o $@ -Wl,--start-group $^ -Wl,--end-group $(LDOPTS) $(GLOBAL_LDOPTS) \
+	$(call PRINTS,LD $(BINARY))$(CC) -o $@ -Wl,--start-group $^ -Wl,--end-group $(LDOPTS) $(GLOBAL_LDOPTS) $(PSP_STACK_LDOPTS) \
 		-Wl,$(LDMAP_OPT),$(BUILDDIR)/rockbox.map
 	psp-fixup-imports $@
 	@mv $(BINARY) $(BINARY).elf
@@ -79,7 +85,7 @@ $(BUILDDIR)/$(BINARY): $$(OBJ) $(FIRMLIB) $(VOICESPEEXLIB) $(CORE_LIBS)
 # psp custom rules to build plugins as prx modules
 
 # codecs
-$(CODECS) : $(FIRMDIR)/target/hosted/game_console/psp/module/plugin_exports.o
+$(CODECS) : $(BUILDDIR)/firmware/target/hosted/game_console/psp/module/plugin_exports.o
 $(CODECDIR)/%.codec: $(CODECDIR)/%.o
 	$(call PRINTS,LD $(@F))$(CC) $(CODECFLAGS) -o $(CODECDIR)/$*.elf \
 		$(filter %.o, $^) \
@@ -89,7 +95,7 @@ $(CODECDIR)/%.codec: $(CODECDIR)/%.o
 	$(call objcopy,$(CODECDIR)/$*.prx,$@)
 
 # plugins
-$(ROCKS) : $(FIRMDIR)/target/hosted/game_console/psp/module/plugin_exports.o
+$(ROCKS) : $(BUILDDIR)/firmware/target/hosted/game_console/psp/module/plugin_exports.o
 $(BUILDDIR)/%.rock:
 	$(call PRINTS,LD $(@F))$(CC) $(PLUGINFLAGS) -o $(BUILDDIR)/$*.elf \
 		$(filter %.o, $^) \

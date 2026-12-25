@@ -83,8 +83,9 @@ void usage(void)
     printf("\t-ipod3g iPod firmware partition format (3rd Gen)\n"
            "\t-ipod4g iPod firmware partition format (4th Gen, Mini, Nano, Photo/Color)\n"
            "\t-ipod5g iPod firmware partition format (5th Gen - aka Video)\n"
-           "\t-creative=X [-no-ciff] Creative firmware structure format\n"
-           "\t            (X values: zenv, zen, zenxfi, zenmozaic)\n");
+           "\t-creative=X [-no-ciff|-rockbox] Creative firmware format\n"
+           "\t            (X values: zvm, zvm60, zenvision, zenv, zen,\n"
+           "\t             zenxfi, zenmozaic)\n");
     printf("\t-gigabeat Toshiba Gigabeat F/X format\n"
            "\t-gigabeats Toshiba Gigabeat S format\n"
            "\t-mi4v2  PortalPlayer .mi4 format (revision 010201)\n"
@@ -127,7 +128,7 @@ int main (int argc, char** argv)
     unsigned long modelnum;
     char modelname[5];
     enum { none, tcc_sum, tcc_crc, rkw, add } method = none;
-    bool creative_enable_ciff;
+    const char *creative_ciff_name;
 
     if (argc < 3) {
         usage();
@@ -158,6 +159,7 @@ int main (int argc, char** argv)
         oname = argv[4];
         modelnum = 0;
 
+        /* NOTE:  This MUST match MODEL_NUMBER in configs/target.h */
         if(!strncmp(argv[2], "-modelnum=", 10)) {
             modelnum = atoi(&argv[2][10]);
         }
@@ -176,6 +178,7 @@ int main (int argc, char** argv)
         oname = argv[3];
         method = add;
 
+        /* NOTE:  This MUST match MODEL_NUMBER in configs/target.h */
         if(!strcmp(&argv[1][5], "h120"))
             modelnum = 0;
         else if(!strcmp(&argv[1][5], "h140"))
@@ -340,6 +343,10 @@ int main (int argc, char** argv)
             modelnum = 117;
         else if (!strcmp(&argv[1][5], "nn4g")) /* iPod Nano 4th Gen */
             modelnum = 118;
+        else if (!strcmp(&argv[1][5], "hbr1")) /* HiBy R1 (native) */
+            modelnum = 126;
+        else if (!strcmp(&argv[1][5], "e150")) /* Iriver e150 */
+            modelnum = 128;
         else {
             fprintf(stderr, "unsupported model: %s\n", &argv[1][5]);
             return 2;
@@ -404,26 +411,40 @@ int main (int argc, char** argv)
         return ipod_encode(iname, oname, 3, true);  /* Firmware image v3 */
     }
     else if(!strncmp(argv[1], "-creative=", 10)) {
+        /* CIFF block name: the bootloader's by default, -rockbox for the
+         * main image, -no-ciff for a plain EDOC file */
         if(!strcmp(argv[2], "-no-ciff"))
         {
-            creative_enable_ciff = false;
+            creative_ciff_name = NULL;
+            iname = argv[3];
+            oname = argv[4];
+        }
+        else if(!strcmp(argv[2], "-rockbox"))
+        {
+            creative_ciff_name = "Hrockbox.jrm";
             iname = argv[3];
             oname = argv[4];
         }
         else
         {
-            creative_enable_ciff = true;
+            creative_ciff_name = "Hjukebox2.jrm";
             iname = argv[2];
             oname = argv[3];
         }
-        if(!strcmp(&argv[1][10], "zenv"))
-            return zvm_encode(iname, oname, ZENV, creative_enable_ciff);
+        if(!strcmp(&argv[1][10], "zvm"))
+            return zvm_encode(iname, oname, ZENVISIONM, creative_ciff_name);
+        else if(!strcmp(&argv[1][10], "zvm60"))
+            return zvm_encode(iname, oname, ZENVISIONM60, creative_ciff_name);
+        else if(!strcmp(&argv[1][10], "zenvision"))
+            return zvm_encode(iname, oname, ZENVISION, creative_ciff_name);
+        else if(!strcmp(&argv[1][10], "zenv"))
+            return zvm_encode(iname, oname, ZENV, creative_ciff_name);
         else if(!strcmp(&argv[1][10], "zen"))
-            return zvm_encode(iname, oname, ZEN, creative_enable_ciff);
+            return zvm_encode(iname, oname, ZEN, creative_ciff_name);
         else if(!strcmp(&argv[1][10], "zenxfi"))
-            return zvm_encode(iname, oname, ZENXFI, creative_enable_ciff);
+            return zvm_encode(iname, oname, ZENXFI, creative_ciff_name);
         else if(!strcmp(&argv[1][10], "zenmozaic"))
-            return zvm_encode(iname, oname, ZENMOZAIC, creative_enable_ciff);
+            return zvm_encode(iname, oname, ZENMOZAIC, creative_ciff_name);
         else
         {
             fprintf(stderr, "unsupported Creative device: %s\n", &argv[1][10]);
@@ -835,4 +856,3 @@ static int ccpmp_encode(char *iname, char *oname)
 
     return 0;
 }
-

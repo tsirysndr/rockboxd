@@ -91,6 +91,18 @@ void tuner_init(void)
                         rda5802_get,
                         rda5802_init())
     #endif
+    #if (CONFIG_TUNER & LV24230LP)
+        TUNER_TYPE_CASE(LV24230LP,
+                        lv24230_set,
+                        lv24230_get,
+                        lv24230_init())
+    #endif
+    #if (CONFIG_TUNER & RBVP_TUNER)
+        TUNER_TYPE_CASE(RBVP_TUNER,
+                        rbvp_tuner_set,
+                        rbvp_tuner_get,
+                        rbvp_tuner_init())
+    #endif
     #if (CONFIG_TUNER & STFM1000)
         TUNER_TYPE_CASE(STFM1000,
                         stfm1000_set,

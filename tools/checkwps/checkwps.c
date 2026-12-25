@@ -52,53 +52,16 @@ char *skin_buffer;
                                                (((unsigned long)(x) & 0xff0000ul) >> 8) | \
                                                (((unsigned long)(x) & 0xff00ul) << 8) | \
                                                 ((unsigned long)(x) << 24)))
-
-#ifndef letoh16
-unsigned short letoh16(unsigned short x)
-{
-    unsigned short n = 0x1234;
-    unsigned char* ch = (unsigned char*)&n;
-
-    if (*ch == 0x34)
-    {
-        /* Little-endian */
-        return x;
-    } else {
-        return SWAP_16(x);
-    }
-}
-#endif
-
-#ifndef letoh32
-unsigned short letoh32(unsigned short x)
-{
-    unsigned short n = 0x1234;
-    unsigned char* ch = (unsigned char*)&n;
-
-    if (*ch == 0x34)
-    {
-        /* Little-endian */
-        return x;
-    } else {
-        return SWAP_32(x);
-    }
-}
-#endif
-
-#ifndef htole32
-unsigned int htole32(unsigned int x)
-{
-    unsigned short n = 0x1234;
-    unsigned char* ch = (unsigned char*)&n;
-
-    if (*ch == 0x34)
-    {
-        /* Little-endian */
-        return x;
-    } else {
-        return SWAP_32(x);
-    }
-}
+#ifdef __LITTLE_ENDIAN
+#define letoh32(x) (x)
+#define htole32(x) (x)
+#define letoh16(x) (x)
+#define htole16(x) (x)
+#else
+#define letoh32(x) SWAP_32(x)
+#define htole32(x) SWAP_32(x)
+#define letoh16(x) SWAP_16(x)
+#define htole16(x) SWAP_16(x)
 #endif
 
 int recalc_dimension(struct dim *dst, struct dim *src)
@@ -145,10 +108,12 @@ int resize_on_load(struct bitmap *bm, bool dither,
 
 static char pluginbuf[PLUGIN_BUFFER_SIZE];
 
+#if LCD_DEPTH > 1
 static unsigned dummy_func2(void)
 {
     return 0;
 }
+#endif
 
 void* plugin_get_buffer(size_t *buffer_size)
 {
@@ -248,6 +213,38 @@ bool radio_hardware_present(void)
 static int loaded_fonts = 0;
 static struct font _font;
 
+static int validate_font(int fd, const char *name)
+{
+    uint32_t version;
+    uint16_t depth;
+
+    if (read(fd, &version, 4) != 4) {
+        printf("ERROR: Bad font '%s'\n", name);
+        return -21;
+    }
+    version = letoh32(version);
+    lseek(fd, 4+64+256+2+2+2, SEEK_SET);
+    if (read(fd, &depth, 2) != 2) {
+        printf("ERROR: Bad font '%s'\n", name);
+        return -22;
+    }
+    depth = letoh16(depth);
+    close(fd);
+
+    if (memcmp(&version, "RB12", 4) && memcmp(&version, "RB11", 4)) {
+        printf("ERROR: Font '%s' bad version\n", name);
+        return -23;
+    }
+#if LCD_DEPTH < 16
+    if (depth > 0) {
+        printf("ERROR: Font '%s' requires 16bit display\n", name);
+        return -24;
+    }
+#endif
+    close(fd);
+    return 0;
+}
+
 /* mode 0 is for fonts in the WPS
    mode 1 is for fonts in the cfg file
    mode 2 is everything else in the cfg file
@@ -299,6 +296,7 @@ static int checkwps_loader(const char *path, const char *search, int mode, const
             close(fd);
         }
     }
+    fd = -1; /* clean up the fd searching for rockbox */
 
     /* Strip off anything leading up to .rockbox and try again */
     const char *tmp = strstr(path, ".rockbox");
@@ -403,6 +401,15 @@ static int checkwps_loader(const char *path, const char *search, int mode, const
     }
 
 done:
+    /* Validate a font file */
+    if (fd > 0 && (mode == 0 || mode == 1)) {
+         int rval = validate_font(fd, path);
+         if (rval) {
+             close(fd);
+             fd = rval;
+         }
+    }
+
     if (fd >= 0)
         close(fd);
 

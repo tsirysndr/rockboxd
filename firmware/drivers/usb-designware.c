@@ -374,6 +374,11 @@ static void usb_dw_flush_fifo(uint32_t fflsh, int fnum)
     udelay(1);  /* Wait 3 PHY cycles */
 }
 
+/* How long, in microseconds, to wait for the core to report that a NAK
+ * or endpoint disable has taken effect before giving up. Linux's dwc2
+ * driver allows 100 us for each of these waits. */
+#define USB_DW_NAK_TIMEOUT_US 100
+
 /* These are the conditions that must be met so that the application can
  * disable an endpoint avoiding race conditions:
  *
@@ -394,7 +399,7 @@ static void usb_dw_disable_ep(int epnum, enum usb_dw_epdir epdir)
 
     if (DWC_EPCTL(epnum, epdir) & EPENA)
     {
-        int tmo = 50;
+        int tmo = USB_DW_NAK_TIMEOUT_US;
         DWC_EPCTL(epnum, epdir) |= EPDIS;
         while (DWC_EPCTL(epnum, epdir) & EPDIS)
         {
@@ -413,7 +418,7 @@ static void usb_dw_gonak_effective(bool enable)
             DWC_DCTL |= SGONAK;
 
         /* Wait for global IN NAK effective */
-        int tmo = 50;
+        int tmo = USB_DW_NAK_TIMEOUT_US;
         while (~DWC_GINTSTS & GOUTNAKEFF)
         {
             if (!tmo--) panicf("%s: failed!", __func__);
@@ -441,7 +446,7 @@ static void usb_dw_set_innak_effective(int epnum)
          * endpoint is disabled by the core (or it was already disabled)
          * then INEPNE is never raised.
          */
-        int tmo = 50;
+        int tmo = USB_DW_NAK_TIMEOUT_US;
         DWC_DIEPCTL(epnum) |= SNAK;
         while ((DWC_DIEPCTL(epnum) & EPENA) && !(DWC_DIEPINT(epnum) & INEPNE))
         {
@@ -460,7 +465,7 @@ static void usb_dw_ginak_effective(bool enable)
             DWC_DCTL |= SGINAK;
 
         /* Wait for global IN NAK effective */
-        int tmo = 50;
+        int tmo = USB_DW_NAK_TIMEOUT_US;
         while (~DWC_GINTSTS & GINAKEFF)
         {
             if (!tmo--) panicf("%s: failed!", __func__);
@@ -775,6 +780,8 @@ static void usb_dw_epstart(int epnum, enum usb_dw_epdir epdir,
 static int usb_dw_transfer(int epnum, enum usb_dw_epdir epdir,
                            void* buf, uint32_t size)
 {
+    if (epnum < 0 || epnum >= USB_NUM_ENDPOINTS || (size && !buf))
+        return -1;
     struct usb_dw_ep* dw_ep = usb_dw_get_ep(epnum, epdir);
 
     if (!dw_ep->active)
@@ -1331,6 +1338,10 @@ static void usb_dw_init(void)
     /* Soft disconnect */
     DWC_DCTL = SDIS;
 
+#ifdef HAVE_USB_CHARGER_DETECTION
+    usb_dw_target_detect_charger();
+#endif
+
     usb_dw_target_clear_irq();
     usb_dw_target_enable_irq();
 
@@ -1386,6 +1397,22 @@ void usb_drv_stall(int endpoint, bool stall, bool in)
     usb_dw_target_disable_irq();
     usb_dw_set_stall(EP_NUM(endpoint),
                     in ? USB_DW_EPDIR_IN : USB_DW_EPDIR_OUT, stall);
+    usb_dw_target_enable_irq();
+}
+
+/* Drop the transfer still primed on one endpoint without completing it,
+ * keeping its halt and data toggle: usb_storage calls this before it primes
+ * EP_OUT for a new CBW after a bulk-only reset abandoned a data stage. The
+ * endpoint must be disabled first, as the core does not restart a transfer
+ * when an enabled endpoint is reprogrammed. */
+void usb_drv_reset_endpoint(int endpoint, bool send)
+{
+    int epnum = EP_NUM(endpoint);
+    enum usb_dw_epdir epdir = send ? USB_DW_EPDIR_IN : USB_DW_EPDIR_OUT;
+
+    usb_dw_target_disable_irq();
+    if (usb_dw_get_ep(epnum, epdir)->busy)
+        usb_dw_flush_endpoint(epnum, epdir);
     usb_dw_target_enable_irq();
 }
 
@@ -1492,9 +1519,8 @@ void usb_drv_ep_init(const struct usb_drv_ep_alloc_ctx* ctx, int ep)
 
     usb_dw_target_disable_irq();
     usb_dw_configure_ep(ctx, epnum, epdir, type, mps);
-    usb_dw_target_enable_irq();
-
     dw_ep->active = true;
+    usb_dw_target_enable_irq();
 }
 
 void usb_drv_ep_deinit(const struct usb_drv_ep_alloc_ctx* ctx, int ep)
@@ -1505,13 +1531,14 @@ void usb_drv_ep_deinit(const struct usb_drv_ep_alloc_ctx* ctx, int ep)
 
     usb_dw_target_disable_irq();
     usb_dw_unconfigure_ep(EP_NUM(ep), epdir);
-    usb_dw_target_enable_irq();
-
     dw_ep->active = false;
+    usb_dw_target_enable_irq();
 }
 
 int usb_drv_recv_nonblocking(int endpoint, void* ptr, int length)
 {
+    if (length < 0)
+        return -1;
     int rc;
 
     usb_dw_target_disable_irq();
@@ -1522,6 +1549,8 @@ int usb_drv_recv_nonblocking(int endpoint, void* ptr, int length)
 
 int usb_drv_send_nonblocking(int endpoint, void *ptr, int length)
 {
+    if (length < 0)
+        return -1;
     int rc;
 
     usb_dw_target_disable_irq();

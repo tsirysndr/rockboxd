@@ -3873,7 +3873,7 @@
   <source>
     *: none
     rtc: "OFF = Revert"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "BACK = Revert"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "BACK = Revert"
     gigabeatfx,mrobe500: "POWER = Revert"
     gogearsa9200: "LEFT = Revert"
     iaudiom5,iaudiox5: "RECORD = Revert"
@@ -3887,7 +3887,7 @@
   <dest>
     *: none
     rtc: "OFF:取消"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "BACK:取消"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "BACK:取消"
     gigabeatfx: "POWER:取消"
     mrobe500: "电源:取消"
     gogearsa9200: "LEFT:取消"
@@ -7395,7 +7395,7 @@
   <source>
     *: none
     rtc: "ON = Set"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "PLAY = Set"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "PLAY = Set"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECT = Set"
     iriverh100,iriverh120,iriverh300: "NAVI = Set"
     mpiohd300: "ENTER = Set"
@@ -7405,7 +7405,7 @@
   <dest>
     *: none
     rtc: "ON:设置"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "PLAY:设置"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "PLAY:设置"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECT:设置"
     iriverh100,iriverh120,iriverh300: "NAVI=设置"
     mpiohd300: "ENTER:设置"
@@ -8190,16 +8190,16 @@
 </phrase>
 <phrase>
   id: LANG_CUESHEET_ENABLE
-  desc: cuesheet support option
+  desc: deprecated
   user: core
   <source>
-    *: "Cuesheet Support"
+    *: ""
   </source>
   <dest>
-    *: "Cuesheet支持"
+    *: ""
   </dest>
   <voice>
-    *: "Cue sheet支持"
+    *: ""
   </voice>
 </phrase>
 <phrase>
@@ -14675,7 +14675,7 @@
   user: core
   <source>
     *: "Press LEFT to cancel."
-    android,hifietma*: "Press BACK to cancel."
+    android,hifietma*,zenvision: "Press BACK to cancel."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Press POWER to cancel."
     ihifi760,ihifi960: "Double tap RETURN to cancel."
     ihifi770,ihifi770c,ihifi800: "Press HOME to cancel."
@@ -14690,7 +14690,7 @@
   </source>
   <dest>
     *: "请按LEFT键取消。"
-    android,hifietma*: "请按BACK键取消。"
+    android,hifietma*,zenvision: "请按BACK键取消。"
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "请按POWER键取消。"
     ihifi760,ihifi960: "双击RETURN键取消。"
     ihifi770,ihifi770c,ihifi800: "请按HOME键取消。"
@@ -14706,7 +14706,7 @@
   </dest>
   <voice>
     *: "请按LEFT键取消"
-    android,hifietma*: "请按BACK键取消"
+    android,hifietma*,zenvision: "请按BACK键取消"
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "请按POWER键取消"
     ihifi760,ihifi960: "双击RETURN键取消"
     ihifi770,ihifi770c,ihifi800: "请按HOME键取消"
@@ -15778,20 +15778,6 @@
   </dest>
   <voice>
     *: "快速（忽略目录缓存）"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_WPS
-  desc: in Settings
-  user: core
-  <source>
-    *: "What's Playing Screen"
-  </source>
-  <dest>
-    *: "正在播放屏幕"
-  </dest>
-  <voice>
-    *: "正在播放屏幕"
   </voice>
 </phrase>
 <phrase>
@@ -17234,5 +17220,50 @@
   <voice>
     *: none
     recording_remote: "线控录音界面皮肤"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TAGNAVI_EDIT_MENUS
+  desc: Database menu, opens the menu editor
+  user: core
+  <source>
+    *: "Edit Menus"
+  </source>
+  <dest>
+    *: "编辑菜单项"
+  </dest>
+  <voice>
+    *: "编辑菜单项"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_EQUALIZER_OPTIMIZER
+  desc: in the equalizer settings menu, runs the EQ Optimizer plugin
+  user: core
+  <source>
+    *: "EQ Optimizer"
+  </source>
+  <dest>
+    *: "均衡器优化器"
+  </dest>
+  <voice>
+    *: "均衡器优化器"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_H264_HARDWARE_VIDEO_SIDE
+  desc: in the h264_player menu
+  user: core
+  <source>
+    *: none
+    ipod6g,ipodnano4g: "Click wheel side"
+  </source>
+  <dest>
+    *: none
+    ipod6g,ipodnano4g: "转盘方向"
+  </dest>
+  <voice>
+    *: none
+    ipod6g,ipodnano4g: "转盘方向"
   </voice>
 </phrase>

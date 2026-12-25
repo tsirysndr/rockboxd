@@ -11,12 +11,6 @@ clock
 /* color horizontal-stride LCDs */
 #if defined(HAVE_LCD_COLOR) && (LCD_STRIDEFORMAT == HORIZONTAL_STRIDE)
 xworld
-
-/* for duke3d, wolf3d and quake */
-#if (PLUGIN_BUFFER_SIZE > 0x14000) && (CONFIG_PLATFORM & (PLATFORM_NATIVE|PLATFORM_HOSTED)) && (defined(CPU_ARM) || defined(CPU_MIPS)) && !defined(RG_NANO) && !defined(SONY_PSP) && !defined(N3DS)
-sdl
-#endif
-
 puzzles
 #endif
 
@@ -61,7 +55,7 @@ pacbox
 
 #if (defined(HAVE_LCD_COLOR) || defined(MROBE_100) || defined(SANSA_CLIPPLUS) \
     || defined(SANSA_CLIPV2) || (LCD_DEPTH == 2)) \
-    && (MEMORYSIZE > 2 && !defined(RB_PROFILE)) && !defined(RG_NANO) /* musl libc issues */
+    && (MEMORYSIZE > 4 && !defined(RB_PROFILE)) && !defined(RG_NANO) /* musl libc issues */
 doom
 #endif
 
@@ -84,7 +78,7 @@ pdbox
 mpegplayer
 #endif
 
-#ifdef HAVE_HW_H264
+#ifdef HAVE_HW_VIDEO_DECODER
 h264_player
 #endif
 

@@ -1707,7 +1707,7 @@
   <source>
     *: none
     rtc: "ON = Set"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "PLAY = Set"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "PLAY = Set"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECT = Set"
     iriverh100,iriverh120,iriverh300: "NAVI = Set"
     mpiohd300: "ENTER = Set"
@@ -1717,7 +1717,7 @@
   <dest>
     *: none
     rtc: "Açma Tuşu = Ayarla"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "PLAY Tuşu = Ayarla"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "PLAY Tuşu = Ayarla"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SEÇ Tuşu = Ayarla"
     iriverh100,iriverh120,iriverh300: "NAVI Tuşu = Ayarla"
     mpiohd300: "Tamam Tuşu = Ayarla"
@@ -1735,7 +1735,7 @@
   <source>
     *: none
     rtc: "OFF = Revert"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "BACK = Revert"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "BACK = Revert"
     gigabeatfx,mrobe500: "POWER = Revert"
     gogearsa9200: "LEFT = Revert"
     iaudiom5,iaudiox5: "RECORD = Revert"
@@ -1749,7 +1749,7 @@
   <dest>
     *: none
     rtc: "OFF = Geri Döndür"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "LEFT =  Revert"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "LEFT =  Revert"
     gigabeatfx,mrobe500: "POWER = Geri Döndür"
     gogearsa9200: "LEFT = Geri Döndür"
     iaudiom5,iaudiox5: "RECORD = Geri Döndür"
@@ -14671,7 +14671,7 @@
   user: core
   <source>
     *: "Press LEFT to cancel."
-    android,hifietma*: "Press BACK to cancel."
+    android,hifietma*,zenvision: "Press BACK to cancel."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Press POWER to cancel."
     ihifi760,ihifi960: "Double tap RETURN to cancel."
     ihifi770,ihifi770c,ihifi800: "Press HOME to cancel."
@@ -14686,7 +14686,7 @@
   </source>
   <dest>
     *: "İptal etmek için SOL tuşuna basın."
-    android,hifietma*: "İptal etmek için GERİ tuşuna basın."
+    android,hifietma*,zenvision: "İptal etmek için GERİ tuşuna basın."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "İptal etmek için GÜÇ'e basın."
     ihifi760,ihifi960: "İptal etmek için GERİ DÖN'e iki kez dokunun."
     ihifi770,ihifi770c,ihifi800: "İptal etmek için EV TUŞUNA basın."
@@ -14701,7 +14701,7 @@
   </dest>
   <voice>
     *: "İptal etmek için SOL tuşuna basın."
-    android,hifietma*: "İptal etmek için GERİ tuşuna basın."
+    android,hifietma*,zenvision: "İptal etmek için GERİ tuşuna basın."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "İptal etmek için GÜÇ'e basın."
     ihifi760,ihifi960: "İptal etmek için GERİ DÖN'e iki kez dokunun."
     ihifi770,ihifi770c,ihifi800: "İptal etmek için EV TUŞUNA basın."
@@ -15772,20 +15772,6 @@
   </dest>
   <voice>
     *: "Hızlı (Dizin Önbelleğini Görmezden gelerek)"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_WPS
-  desc: in Settings
-  user: core
-  <source>
-    *: "What's Playing Screen"
-  </source>
-  <dest>
-    *: "Ne oynuyor? Ekranı"
-  </dest>
-  <voice>
-    *: "Ne oynuyor? Ekranı"
   </voice>
 </phrase>
 <phrase>
@@ -17228,5 +17214,33 @@
   <voice>
     *: none
     recording_remote: "uzaktan kayıt ekranı teması"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TAGNAVI_EDIT_MENUS
+  desc: Database menu, opens the menu editor
+  user: core
+  <source>
+    *: "Edit Menus"
+  </source>
+  <dest>
+    *: "Menüleri Düzenle"
+  </dest>
+  <voice>
+    *: "Menüleri Düzenle"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_EQUALIZER_OPTIMIZER
+  desc: in the equalizer settings menu, runs the EQ Optimizer plugin
+  user: core
+  <source>
+    *: "EQ Optimizer"
+  </source>
+  <dest>
+    *: "EQ İyileştirici"
+  </dest>
+  <voice>
+    *: "EQ İyileştirici"
   </voice>
 </phrase>

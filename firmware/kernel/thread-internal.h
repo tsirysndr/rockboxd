@@ -32,7 +32,7 @@
  * simulator (possibly) doesn't simulate stack usage anyway but well ... */
 
 #if defined(HAVE_SDL_THREADS) || defined(HAVE_POSIX_THREADS) || \
-    defined(__PCTOOL__) || defined(N3DS) || defined(SONY_PSP)
+    defined(__PCTOOL__)
 struct regs
 {
     void *t;             /* OS thread */
@@ -188,14 +188,21 @@ static FORCE_INLINE
 void format_thread_name(char *buf, size_t bufsize,
                         const struct thread_entry *thread);
 
+/* in IRAM (thread-common.c), declared so for targets that reach small data
+ * relative to $gp (MIPS -G) */
+#if NUM_CORES > 1
+extern struct core_entry * __cores[NUM_CORES] IBSS_ATTR;
+#else
+extern struct core_entry __cores[NUM_CORES] IBSS_ATTR;
+#endif
+extern struct thread_entry * __threads[MAXTHREADS] IBSS_ATTR;
+
 static FORCE_INLINE
     struct core_entry * __core_id_entry(unsigned int core)
 {
 #if NUM_CORES > 1
-    extern struct core_entry * __cores[NUM_CORES];
     return __cores[core];
 #else
-    extern struct core_entry __cores[NUM_CORES];
     return &__cores[core];
 #endif
 }
@@ -206,7 +213,6 @@ static FORCE_INLINE
 static FORCE_INLINE
     struct thread_entry * __thread_slot_entry(unsigned int slotnum)
 {
-    extern struct thread_entry * __threads[MAXTHREADS];
     return __threads[slotnum];
 }
 

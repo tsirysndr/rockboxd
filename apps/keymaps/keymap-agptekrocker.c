@@ -217,6 +217,76 @@ static const struct button_mapping button_context_bmark[]  = {
     LAST_ITEM_IN_LIST__NEXTLIST(CONTEXT_LIST),
 }; /* button_context_bmark */
 
+#ifdef USB_ENABLE_HID
+/* In the USB screen. Power switches between the modes below. */
+static const struct button_mapping button_context_usb_hid[] = {
+    { ACTION_USB_HID_MODE_SWITCH_NEXT,  BUTTON_POWER|BUTTON_REL,    BUTTON_POWER },
+    LAST_ITEM_IN_LIST
+}; /* button_context_usb_hid */
+
+static const struct button_mapping button_context_usb_hid_mode_multimedia[] = {
+    { ACTION_USB_HID_MULTIMEDIA_VOLUME_UP,           BUTTON_VOLUP,                 BUTTON_NONE },
+    { ACTION_USB_HID_MULTIMEDIA_VOLUME_UP,           BUTTON_VOLUP|BUTTON_REPEAT,   BUTTON_NONE },
+    { ACTION_USB_HID_MULTIMEDIA_VOLUME_DOWN,         BUTTON_VOLDOWN,               BUTTON_NONE },
+    { ACTION_USB_HID_MULTIMEDIA_VOLUME_DOWN,         BUTTON_VOLDOWN|BUTTON_REPEAT, BUTTON_NONE },
+    { ACTION_USB_HID_MULTIMEDIA_VOLUME_MUTE,         BUTTON_DOWN|BUTTON_REL,       BUTTON_DOWN },
+    { ACTION_USB_HID_MULTIMEDIA_PLAYBACK_PLAY_PAUSE, BUTTON_SELECT|BUTTON_REL,     BUTTON_SELECT },
+    { ACTION_USB_HID_MULTIMEDIA_PLAYBACK_STOP,       BUTTON_SELECT|BUTTON_REPEAT,  BUTTON_SELECT },
+    { ACTION_USB_HID_MULTIMEDIA_PLAYBACK_TRACK_PREV, BUTTON_LEFT|BUTTON_REL,       BUTTON_LEFT },
+    { ACTION_USB_HID_MULTIMEDIA_PLAYBACK_TRACK_NEXT, BUTTON_RIGHT|BUTTON_REL,      BUTTON_RIGHT },
+    LAST_ITEM_IN_LIST__NEXTLIST(CONTEXT_USB_HID)
+}; /* button_context_usb_hid_mode_multimedia */
+
+static const struct button_mapping button_context_usb_hid_mode_presentation[] = {
+    { ACTION_USB_HID_PRESENTATION_SLIDESHOW_START, BUTTON_SELECT|BUTTON_REL,     BUTTON_SELECT },
+    { ACTION_USB_HID_PRESENTATION_SLIDESHOW_LEAVE, BUTTON_SELECT|BUTTON_REPEAT,  BUTTON_SELECT },
+    { ACTION_USB_HID_PRESENTATION_SLIDE_PREV,      BUTTON_LEFT|BUTTON_REL,       BUTTON_LEFT },
+    { ACTION_USB_HID_PRESENTATION_SLIDE_NEXT,      BUTTON_RIGHT|BUTTON_REL,      BUTTON_RIGHT },
+    { ACTION_USB_HID_PRESENTATION_SLIDE_FIRST,     BUTTON_LEFT|BUTTON_REPEAT,    BUTTON_LEFT },
+    { ACTION_USB_HID_PRESENTATION_SLIDE_LAST,      BUTTON_RIGHT|BUTTON_REPEAT,   BUTTON_RIGHT },
+    { ACTION_USB_HID_PRESENTATION_SCREEN_BLACK,    BUTTON_UP|BUTTON_REL,         BUTTON_UP },
+    { ACTION_USB_HID_PRESENTATION_SCREEN_WHITE,    BUTTON_DOWN|BUTTON_REL,       BUTTON_DOWN },
+    { ACTION_USB_HID_PRESENTATION_LINK_PREV,       BUTTON_VOLDOWN,               BUTTON_NONE },
+    { ACTION_USB_HID_PRESENTATION_LINK_NEXT,       BUTTON_VOLUP,                 BUTTON_NONE },
+    LAST_ITEM_IN_LIST__NEXTLIST(CONTEXT_USB_HID)
+}; /* button_context_usb_hid_mode_presentation */
+
+static const struct button_mapping button_context_usb_hid_mode_browser[] = {
+    { ACTION_USB_HID_BROWSER_SCROLL_UP,         BUTTON_UP,                    BUTTON_NONE },
+    { ACTION_USB_HID_BROWSER_SCROLL_UP,         BUTTON_UP|BUTTON_REPEAT,      BUTTON_NONE },
+    { ACTION_USB_HID_BROWSER_SCROLL_DOWN,       BUTTON_DOWN,                  BUTTON_NONE },
+    { ACTION_USB_HID_BROWSER_SCROLL_DOWN,       BUTTON_DOWN|BUTTON_REPEAT,    BUTTON_NONE },
+    { ACTION_USB_HID_BROWSER_ZOOM_IN,           BUTTON_VOLUP,                 BUTTON_NONE },
+    { ACTION_USB_HID_BROWSER_ZOOM_OUT,          BUTTON_VOLDOWN,               BUTTON_NONE },
+    { ACTION_USB_HID_BROWSER_HISTORY_BACK,      BUTTON_LEFT|BUTTON_REL,       BUTTON_LEFT },
+    { ACTION_USB_HID_BROWSER_HISTORY_FORWARD,   BUTTON_RIGHT|BUTTON_REL,      BUTTON_RIGHT },
+    { ACTION_USB_HID_BROWSER_TAB_PREV,          BUTTON_LEFT|BUTTON_REPEAT,    BUTTON_LEFT },
+    { ACTION_USB_HID_BROWSER_TAB_NEXT,          BUTTON_RIGHT|BUTTON_REPEAT,   BUTTON_RIGHT },
+    { ACTION_USB_HID_BROWSER_VIEW_FULL_SCREEN,  BUTTON_SELECT|BUTTON_REL,     BUTTON_SELECT },
+    { ACTION_USB_HID_BROWSER_ZOOM_RESET,        BUTTON_SELECT|BUTTON_REPEAT,  BUTTON_SELECT },
+    LAST_ITEM_IN_LIST__NEXTLIST(CONTEXT_USB_HID)
+}; /* button_context_usb_hid_mode_browser */
+#endif /* USB_ENABLE_HID */
+
+#if CONFIG_TUNER /* only the RBVP target, which uses this keypad */
+static const struct button_mapping button_context_radio[] = {
+    { ACTION_STD_PREV,           BUTTON_LEFT,                   BUTTON_NONE },
+    { ACTION_STD_PREVREPEAT,     BUTTON_LEFT|BUTTON_REPEAT,     BUTTON_NONE },
+    { ACTION_STD_NEXT,           BUTTON_RIGHT,                  BUTTON_NONE },
+    { ACTION_STD_NEXTREPEAT,     BUTTON_RIGHT|BUTTON_REPEAT,    BUTTON_NONE },
+    { ACTION_FM_PLAY,            BUTTON_UP,                     BUTTON_NONE },
+    { ACTION_FM_MODE,            BUTTON_DOWN,                   BUTTON_NONE },
+    { ACTION_FM_PRESET,          BUTTON_SELECT|BUTTON_REL,      BUTTON_SELECT },
+    { ACTION_FM_MENU,            BUTTON_SELECT|BUTTON_REPEAT,   BUTTON_NONE },
+    { ACTION_FM_EXIT,            BUTTON_POWER|BUTTON_REL,       BUTTON_POWER },
+    { ACTION_SETTINGS_INC,       BUTTON_VOLUP,                  BUTTON_NONE },
+    { ACTION_SETTINGS_INCREPEAT, BUTTON_VOLUP|BUTTON_REPEAT,    BUTTON_NONE },
+    { ACTION_SETTINGS_DEC,       BUTTON_VOLDOWN,                BUTTON_NONE },
+    { ACTION_SETTINGS_DECREPEAT, BUTTON_VOLDOWN|BUTTON_REPEAT,  BUTTON_NONE },
+    LAST_ITEM_IN_LIST
+}; /* button_context_radio */
+#endif
+
 /* get_context_mapping returns a pointer to one of the above defined arrays depending on the context */
 const struct button_mapping* get_context_mapping(int context)
 {
@@ -257,6 +327,21 @@ const struct button_mapping* get_context_mapping(int context)
         case CONTEXT_KEYBOARD:
         case CONTEXT_MORSE_INPUT:
             return button_context_keyboard;
+#if CONFIG_TUNER
+        case CONTEXT_FM:
+            return button_context_radio;
+#endif
+
+#ifdef USB_ENABLE_HID
+        case CONTEXT_USB_HID:
+            return button_context_usb_hid;
+        case CONTEXT_USB_HID_MODE_MULTIMEDIA:
+            return button_context_usb_hid_mode_multimedia;
+        case CONTEXT_USB_HID_MODE_PRESENTATION:
+            return button_context_usb_hid_mode_presentation;
+        case CONTEXT_USB_HID_MODE_BROWSER:
+            return button_context_usb_hid_mode_browser;
+#endif
 
         default:
             return button_context_standard;

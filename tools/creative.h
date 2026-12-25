@@ -23,10 +23,13 @@
 
 enum
 {
-    ZENV = 0,
-    ZEN = 1,
-    ZENXFI = 2,
-    ZENMOZAIC = 3
+    ZENVISIONM = 0,
+    ZENVISIONM60 = 1,
+    ZENVISION = 2,
+    ZENV = 3,
+    ZEN = 4,
+    ZENXFI = 5,
+    ZENMOZAIC = 6
 };
 
 struct device_info
@@ -36,6 +39,9 @@ struct device_info
     const char* null;
 };
 
-int zvm_encode(const char *iname, const char *oname, int device, bool enable_ciff);
+/* ciff_name: name of the CIFF data block (e.g. "Hjukebox2.jrm"), or NULL for
+ * a plain EDOC file without the CIFF wrapper. */
+int zvm_encode(const char *iname, const char *oname, int device,
+               const char *ciff_name);
 
 #endif /*CREATIVE_H_*/

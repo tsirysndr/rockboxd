@@ -3,7 +3,6 @@
 #define MODEL_NUMBER    115
 #define BOOTFILE_EXT    "q1"
 #define BOOTFILE        "rockbox." BOOTFILE_EXT
-#define BOOTDIR         "/.rockbox"
 
 /* CPU defines */
 #define CONFIG_CPU          X1000
@@ -60,7 +59,7 @@
 #define HAVE_HEADPHONE_DETECTION
 
 /* Storage defines */
-#define CONFIG_STORAGE  STORAGE_SD
+#define CONFIG_STORAGE  STORAGE(0, SD)
 #define HAVE_HOTSWAP
 #define HAVE_HOTSWAP_STORAGE_AS_MAIN
 #define HAVE_MULTIVOLUME
@@ -69,6 +68,9 @@
 
 /* One SD card slot */
 #define SDMMC_HOST_NUM_SD_CONTROLLERS 1
+#define SDMMC_HOST_HIGH_SPEED
+#define SDMMC_HOST_CMD23
+#define SDMMC_HOST_WIDE_BUS
 
 /* RTC settings */
 #define CONFIG_RTC      RTC_X1000
@@ -82,7 +84,7 @@
 #ifndef SIMULATOR
 /* TODO: get the CW2015 driver working correctly */
 /* #define HAVE_CW2015 */
-#define HAVE_AXP_PMU 192 /* Presumed */
+#define HAVE_AXP192
 #define HAVE_POWEROFF_WHILE_CHARGING
 #endif
 

@@ -10,7 +10,7 @@
 #define MODEL_NAME   "Apple iPod Classic/6G"
 
 /* define this if you use an ATA controller */
-#define CONFIG_STORAGE STORAGE_ATA
+#define CONFIG_STORAGE STORAGE(0, ATA)
 
 #define STORAGE_NEEDS_BOUNCE_BUFFER
 
@@ -60,7 +60,7 @@
 
 /* S5L8702 VPU-B hardware H.264 decoder. */
 #ifndef SIMULATOR
-#define HAVE_HW_H264
+#define HAVE_HW_VIDEO_DECODER (VIDEO_H264)
 #endif
 
 /* define this if you can invert the colours on your LCD */
@@ -222,7 +222,6 @@
 
 #define BOOTFILE_EXT "ipod"
 #define BOOTFILE "rockbox." BOOTFILE_EXT
-#define BOOTDIR "/.rockbox"
 
 /* Define this for FM radio input available */
 #define HAVE_FMRADIO_IN

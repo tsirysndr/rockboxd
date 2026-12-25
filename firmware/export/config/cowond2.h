@@ -59,8 +59,8 @@
 #define HAVE_FLASH_STORAGE
 
 /* NAND is broken. */
-//#define CONFIG_STORAGE (STORAGE_NAND | STORAGE_SD)
-#define CONFIG_STORAGE STORAGE_SD
+//#define CONFIG_STORAGE (STORAGE(0, SD) | STORAGE(1, NAND))
+#define CONFIG_STORAGE STORAGE(0, SD)
 #define HAVE_MULTIVOLUME
 #define HAVE_HOTSWAP
 
@@ -160,7 +160,6 @@
 
 #define BOOTFILE_EXT "d2"
 #define BOOTFILE "rockbox." BOOTFILE_EXT
-#define BOOTDIR "/.rockbox"
 
 /* Define this if a programmable hotkey is mapped */
 #define HAVE_HOTKEY

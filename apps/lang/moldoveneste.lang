@@ -1350,7 +1350,7 @@
   <source>
     *: none
     rtc: "OFF = Revert"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "BACK = Revert"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "BACK = Revert"
     gigabeatfx,mrobe500: "POWER = Revert"
     gogearsa9200: "LEFT = Revert"
     iaudiom5,iaudiox5: "RECORD = Revert"
@@ -1363,17 +1363,17 @@
   </source>
   <dest>
     *: none
-    rtc: "OFF = Anulează"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*: "ÎNAPOI = Anulează"
-    gigabeatfx,mrobe500: "POWER = Anulează"
-    gogearsa9200: "STÎNGA = Anulează"
-    iaudiom5,iaudiox5: "REC = Anulează"
-    ipod*,mpiohd300,sansac200*: "MENIU = Anulează"
-    iriverh10,iriverh10_5gb,sansae200*,sansafuze*: "PREV = Anulează"
-    iriverh100,iriverh120,iriverh300: "STOP = Anulează"
-    mrobe100: "DISPLAY = Anulează"
-    samsungyh*: "REW = Anulează"
-    vibe500: "C = Anulează"
+    rtc: "OFF = Restaurare"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "ÎNAPOI = Anulare"
+    gigabeatfx,mrobe500: "POWER = Anulare"
+    gogearsa9200: "STÎNGA = Anulare"
+    iaudiom5,iaudiox5: "REC = Anulare"
+    ipod*,mpiohd300,sansac200*: "MENIU = Anulare"
+    iriverh10,iriverh10_5gb,sansae200*,sansafuze*: "PREV = Anulare"
+    iriverh100,iriverh120,iriverh300: "STOP = Anulare"
+    mrobe100: "DISPLAY = Anulare"
+    samsungyh*: "REW = Anulare"
+    vibe500: "C = Anulare"
   </dest>
   <voice>
     *: none
@@ -3008,10 +3008,10 @@
     *: "Queue Shuffled"
   </source>
   <dest>
-    *: "Adaugă aleator"
+    *: "Pune în coadă aleator"
   </dest>
   <voice>
-    *: "Adaugă aleator"
+    *: "Pune în coadă aleator"
   </voice>
 </phrase>
 <phrase>
@@ -3370,11 +3370,11 @@
   </source>
   <dest>
     *: none
-    recording: "Setări decodor"
+    recording: "Setări codor"
   </dest>
   <voice>
     *: none
-    recording: "Setări decodor"
+    recording: "Setări codor"
   </voice>
 </phrase>
 <phrase>
@@ -3610,7 +3610,7 @@
     *: "Coreeană (KSX1001)"
   </dest>
   <voice>
-    *: "lipsește"
+    *: "Coreeană"
   </voice>
 </phrase>
 <phrase>
@@ -4037,7 +4037,7 @@
   <source>
     *: none
     rtc: "ON = Set"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "PLAY = Set"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "PLAY = Set"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECT = Set"
     iriverh100,iriverh120,iriverh300: "NAVI = Set"
     mpiohd300: "ENTER = Set"
@@ -4047,7 +4047,7 @@
   <dest>
     *: none
     rtc: "ON = Setează"
-    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*: "REDARE = Setează"
+    aigoerosq,erosqnative,gogearsa9200,samsungyh*,xduoox3*,zenvisionm*: "REDARE = Setează"
     gigabeat*,iaudiom5,iaudiox5,ipod*,iriverh10,iriverh10_5gb,mrobe100,sansac200*,sansaclip*,sansaconnect,sansae200*,sansafuze*: "SELECTARE = Setează"
     iriverh100,iriverh120,iriverh300: "NAVI = Setează"
     mpiohd300: "ENTER = Setează"
@@ -7080,16 +7080,16 @@
 </phrase>
 <phrase>
   id: LANG_CUESHEET_ENABLE
-  desc: cuesheet support option
+  desc: deprecated
   user: core
   <source>
-    *: "Cuesheet Support"
+    *: ""
   </source>
   <dest>
-    *: "Suport Cuesheet"
+    *: ""
   </dest>
   <voice>
-    *: "Suport kiușit"
+    *: ""
   </voice>
 </phrase>
 <phrase>
@@ -8283,11 +8283,11 @@
   </source>
   <dest>
     *: none
-    gigabeatfx,ipod6g,ipodnano3g,ipodnano4g,ipodvideo,mpiohd200,mpiohd300,mrobe100,samsungypcp3: "Tăiere inalte"
+    gigabeatfx,ipod6g,ipodnano3g,ipodnano4g,ipodvideo,mpiohd200,mpiohd300,mrobe100,samsungypcp3: "Tăiere înalte"
   </dest>
   <voice>
     *: none
-    gigabeatfx,ipod6g,ipodnano3g,ipodnano4g,ipodvideo,mpiohd200,mpiohd300,mrobe100,samsungypcp3: "Tăiere inalte"
+    gigabeatfx,ipod6g,ipodnano3g,ipodnano4g,ipodvideo,mpiohd200,mpiohd300,mrobe100,samsungypcp3: "Tăiere înalte"
   </voice>
 </phrase>
 <phrase>
@@ -9769,10 +9769,10 @@
     *: "Search Results"
   </source>
   <dest>
-    *: "Rezultate cautăre"
+    *: "Rezultate căutare"
   </dest>
   <voice>
-    *: "Rezultate cautăre"
+    *: "Rezultate căutare"
   </voice>
 </phrase>
 <phrase>
@@ -9850,11 +9850,11 @@
   </source>
   <dest>
     *: none
-    gigabeats,samsungypr1: "Lăgime"
+    gigabeats,samsungypr1: "Larg"
   </dest>
   <voice>
     *: none
-    gigabeats,samsungypr1: "Lărgime"
+    gigabeats,samsungypr1: "Larg"
   </voice>
 </phrase>
 <phrase>
@@ -9901,11 +9901,11 @@
   </source>
   <dest>
     *: none
-    gigabeats,samsungypr1: "Îngustime"
+    gigabeats,samsungypr1: "Îngust"
   </dest>
   <voice>
     *: none
-    gigabeats,samsungypr1: "Îngustime"
+    gigabeats,samsungypr1: "Îngust"
   </voice>
 </phrase>
 <phrase>
@@ -10598,10 +10598,10 @@
     *: "Knee"
   </source>
   <dest>
-    *: "Limita"
+    *: "Genunchi"
   </dest>
   <voice>
-    *: "Limita"
+    *: "Genunchi"
   </voice>
 </phrase>
 <phrase>
@@ -14786,7 +14786,7 @@
   user: core
   <source>
     *: "Press LEFT to cancel."
-    android,hifietma*: "Press BACK to cancel."
+    android,hifietma*,zenvision: "Press BACK to cancel."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Press POWER to cancel."
     ihifi760,ihifi960: "Double tap RETURN to cancel."
     ihifi770,ihifi770c,ihifi800: "Press HOME to cancel."
@@ -14801,7 +14801,7 @@
   </source>
   <dest>
     *: "Apasă STÎNGA pentru a anula."
-    android,hifietma*: "Apasă ÎNAPOI pentru a anula."
+    android,hifietma*,zenvision: "Apasă ÎNAPOI pentru a anula."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Apasă PORNIRE pentru a anula."
     ihifi760,ihifi960: "Atinge de 2 ori ÎNAPOI pentru a anula."
     ihifi770,ihifi770c,ihifi800: "Apasă ACASĂ pentru a anula."
@@ -14816,7 +14816,7 @@
   </dest>
   <voice>
     *: "Apasă STÎNGA pentru a anula."
-    android,hifietma*: "Apasă ÎNAPOI pentru a anula."
+    android,hifietma*,zenvision: "Apasă ÎNAPOI pentru a anula."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Apasă PORNIRE pentru a anula."
     ihifi760,ihifi960: "Atinge de 2 ori ÎNAPOI pentru a anula."
     ihifi770,ihifi770c,ihifi800: "Apasă ACASĂ pentru a anula."
@@ -15082,7 +15082,7 @@
     *: "Nume"
   </dest>
   <voice>
-    *: "Adaugă"
+    *: "Nume"
   </voice>
 </phrase>
 <phrase>
@@ -15888,20 +15888,6 @@
   </dest>
   <voice>
     *: "Rapid (ignoră keșul dosarului)"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_WPS
-  desc: in Settings
-  user: core
-  <source>
-    *: "What's Playing Screen"
-  </source>
-  <dest>
-    *: "Ecran redare"
-  </dest>
-  <voice>
-    *: "Ecran redare"
   </voice>
 </phrase>
 <phrase>
@@ -16878,11 +16864,11 @@
   </source>
   <dest>
     *: none
-    usbdac: "Cînd este în modul de încrăcare USB"
+    usbdac: "Cînd este în modul de încărcare USB"
   </dest>
   <voice>
     *: none
-    usbdac: "Cînd este în modul de încrăcare u se be"
+    usbdac: "Cînd este în modul de încărcare u se be"
   </voice>
 </phrase>
 <phrase>
@@ -17164,5 +17150,118 @@
   <voice>
     *: none
     touchscreen: "Scurtături gesturi taciscrin"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_RECORDING_SCREEN
+  desc: in the theme menu: browse recording screen skins
+  user: core
+  <source>
+    *: none
+    recording: "Recording Screen"
+  </source>
+  <dest>
+    *: none
+    recording: "Ecran înregistrare"
+  </dest>
+  <voice>
+    *: none
+    recording: "Ecran de înregistrare"
+  </voice>
+</phrase>
+<phrase>
+  id: VOICE_EXT_WRS
+  desc: spoken only, for file extension
+  user: core
+  <source>
+    *: none
+    recording: ""
+  </source>
+  <dest>
+    *: none
+    recording: ""
+  </dest>
+  <voice>
+    *: none
+    recording: "temă ecran de înregistrare"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_REMOTE_RECORDING_SCREEN
+  desc: in the theme menu: browse remote recording screen skins
+  user: core
+  <source>
+    *: none
+    recording_remote: "Remote Recording Screen"
+  </source>
+  <dest>
+    *: none
+    recording_remote: "Ecran înregistrare la distanță"
+  </dest>
+  <voice>
+    *: none
+    recording_remote: "Ecran de înregistrare la distanță"
+  </voice>
+</phrase>
+<phrase>
+  id: VOICE_EXT_RWRS
+  desc: spoken only, for file extension
+  user: core
+  <source>
+    *: none
+    recording_remote: ""
+  </source>
+  <dest>
+    *: none
+    recording_remote: ""
+  </dest>
+  <voice>
+    *: none
+    recording_remote: "temă ecran de înregistrare la distanță"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TAGNAVI_EDIT_MENUS
+  desc: Database menu, opens the menu editor
+  user: core
+  <source>
+    *: "Edit Menus"
+  </source>
+  <dest>
+    *: "Editare meniuri"
+  </dest>
+  <voice>
+    *: "Editare meniuri"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_EQUALIZER_OPTIMIZER
+  desc: in the equalizer settings menu, runs the EQ Optimizer plugin
+  user: core
+  <source>
+    *: "EQ Optimizer"
+  </source>
+  <dest>
+    *: "Optimizator EQ"
+  </dest>
+  <voice>
+    *: "Optimizator e chiu"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_H264_HARDWARE_VIDEO_SIDE
+  desc: in the h264_player menu
+  user: core
+  <source>
+    *: none
+    ipod6g,ipodnano4g: "Click wheel side"
+  </source>
+  <dest>
+    *: none
+    ipod6g,ipodnano4g: "Partea roții"
+  </dest>
+  <voice>
+    *: none
+    ipod6g,ipodnano4g: "Partea roții"
   </voice>
 </phrase>

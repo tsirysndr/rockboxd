@@ -203,6 +203,11 @@ void rolo_restart(const unsigned char* source, unsigned char* dest,
     );
 #elif defined(CPU_MIPS)
     commit_discard_idcache();
+#if CONFIG_CPU == ATJ213X
+    /* crt0 rewrites the TLB that maps dest: start it from the unmapped
+     * alias, as the bootloader does, it relocates itself */
+    dest = (unsigned char *)(((uintptr_t)dest & 0x1fffffff) | 0xa0000000);
+#endif
     asm volatile(
         "jr     %0               \n"
         "nop\n"
@@ -213,7 +218,7 @@ void rolo_restart(const unsigned char* source, unsigned char* dest,
 #endif
 
 /* This is assigned in the linker control file */
-extern unsigned long loadaddress;
+extern unsigned long loadaddress[];
 
 /***************************************************************************
  *
@@ -224,7 +229,7 @@ extern unsigned long loadaddress;
  ***************************************************************************/
 int rolo_load(const char* filename)
 {
-    unsigned char* ramstart = (void*)&loadaddress;
+    unsigned char* ramstart = (void*)loadaddress;
     unsigned char* filebuf;
     size_t filebuf_size;
     int err, length;

@@ -148,6 +148,16 @@
 #define CALENDAR_PREV_MONTH BUTTON_BOTTOMLEFT
 #define CALENDAR_EVENT_MENU_NAME "menu"
 
+#elif CONFIG_KEYPAD == CREATIVEZVM_PAD
+#define CALENDAR_QUIT       BUTTON_BACK
+#define CALENDAR_SELECT     BUTTON_SELECT
+#define CALENDAR_NEXT_WEEK  BUTTON_DOWN
+#define CALENDAR_PREV_WEEK  BUTTON_UP
+#define CALENDAR_NEXT_DAY   BUTTON_RIGHT
+#define CALENDAR_PREV_DAY   BUTTON_LEFT
+#define CALENDAR_NEXT_MONTH BUTTON_CUSTOM
+#define CALENDAR_PREV_MONTH BUTTON_PLAY
+
 #elif CONFIG_KEYPAD == CREATIVE_ZENXFI3_PAD
 #define CALENDAR_QUIT       BUTTON_POWER
 #define CALENDAR_SELECT     BUTTON_PLAY
@@ -348,7 +358,7 @@
 #define CALENDAR_SELECT     BUTTON_MENU
 #define CALENDAR_EVENT_MENU_NAME "menu"
 
-#elif CONFIG_KEYPAD == AGPTEK_ROCKER_PAD
+#elif (CONFIG_KEYPAD == AGPTEK_ROCKER_PAD) || (CONFIG_KEYPAD == IRIVER_E150_PAD)
 #define CALENDAR_QUIT        BUTTON_POWER
 #define CALENDAR_SELECT      BUTTON_SELECT
 #define CALENDAR_NEXT_DAY    BUTTON_RIGHT
@@ -986,7 +996,9 @@ static bool view_events(int selected, struct shown *shown)
     int button;
 
     rb->gui_synclist_init(&gui_memos, &get_event_text, shown, false, 1, NULL);
-    rb->gui_synclist_set_title(&gui_memos, "Events (" CALENDAR_EVENT_MENU_NAME " : menu)", NOICON);
+    rb->gui_synclist_set_title(&gui_memos,
+                               "Events (" CALENDAR_EVENT_MENU_NAME " : menu)",
+                               Icon_NOICON);
     rb->gui_synclist_set_nb_items(&gui_memos, memos_in_shown_memory);
     rb->gui_synclist_select_item(&gui_memos, selected);
     rb->gui_synclist_draw(&gui_memos);

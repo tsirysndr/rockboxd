@@ -76,12 +76,17 @@ enum clause { clause_none, clause_is, clause_is_not, clause_gt, clause_gteq,
 	clause_not_oneof, clause_not_begins_oneof, clause_not_ends_oneof, clause_not_contains_oneof,
     clause_logical_or };
 
+#define TC_READYSTATE_READY         5
+#define TC_READYSTATE_VERIFYING     4
+#define TC_READYSTATE_UPDATING      3
+#define TC_READYSTATE_BUILDING      2
+#define TC_READYSTATE_COMMITTING    1
+#define TC_READYSTATE_NOTSTARTED    0
+#define TC_READYSTATE_ERR           (-1)
+
 struct tagcache_stat {
     char db_path[MAX_PATHNAME+1];  /* Path to DB root directory */
 
-    bool initialized;        /* Is tagcache currently busy? */
-    bool readyvalid;         /* Has tagcache ready status been ascertained */
-    bool ready;              /* Is tagcache ready to be used? */
     bool ramcache;           /* Is tagcache loaded in ram? */
     bool commit_delayed;     /* Has commit been delayed until next reboot? */
     bool econ;               /* Is endianess correction enabled? */
@@ -90,6 +95,7 @@ struct tagcache_stat {
         *curentry;           /* Path of the current entry being scanned. */
 
     int  commit_step;        /* Commit progress */
+    int  ready_state;        /* state of readyness */
     int  ramcache_allocated; /* Has ram been allocated for ramcache? */
     int  ramcache_used;      /* How much ram has been really used */
     int  progress;           /* Current progress of disk scan */
@@ -184,8 +190,6 @@ long tagcache_increase_serial(void);
 bool tagcache_import_changelog(void);
 bool tagcache_create_changelog(struct tagcache_search *tcs);
 void tagcache_update_numeric(int idx_id, int tag, long data);
-bool tagcache_modify_numeric_entry(struct tagcache_search *tcs, 
-                                   int tag, long data);
 
 struct tagcache_stat* tagcache_get_stat(void);
 int tagcache_get_commit_step(void);
@@ -205,13 +209,13 @@ void tagcache_unload_ramcache(void);
 #endif
 void tagcache_commit_finalize(void);
 void tagcache_init(void) INIT_ATTR;
-bool tagcache_is_initialized(void);
-bool tagcache_is_fully_initialized(void);
 bool tagcache_is_usable(void);
+bool tagcache_is_modifying(void);
 void tagcache_start_scan(void);
 void tagcache_stop_scan(void);
 bool tagcache_update(void);
 bool tagcache_rebuild(void);
 int tagcache_get_max_commit_step(void);
+bool tagcache_splash_build(bool commit_only, bool run_once, bool voice);
 #endif
 #endif
